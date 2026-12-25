@@ -1,97 +1,86 @@
 extends CharacterBody3D
 
-@export var speed := 6.2
-@export var sprint_speed := 9.2
+@export var speed := 5.8
+@export var sprint_speed := 8.2
 @export var ball_path: NodePath
-var ball: RigidBody3D
-var visual: Node3D
-var kick_cooldown := 0.0
-var dribble_timer := 0.0
-var skeleton: Skeleton3D
-var bone_ids := {}
 
-const ARM_REST_ANGLE := 1.50
+var ball: RigidBody3D
+var kick_cooldown := 0.0
+var touch_cooldown := 0.0
+var facing := Vector3(0.0, 0.0, -1.0)
 
 func _ready() -> void:
 	ball = get_node_or_null(ball_path) as RigidBody3D
-	visual = get_node_or_null("Visual")
-	if visual:
-		skeleton = _find_skeleton(visual)
-		if skeleton:
-			_cache_bones()
-			_set_bone_rotation("upperarm_l", Quaternion(Vector3.FORWARD, ARM_REST_ANGLE))
-			_set_bone_rotation("upperarm_r", Quaternion(Vector3.FORWARD, -ARM_REST_ANGLE))
 
 func _physics_process(delta: float) -> void:
 	kick_cooldown = maxf(0.0, kick_cooldown - delta)
-	dribble_timer = maxf(0.0, dribble_timer - delta)
+	touch_cooldown = maxf(0.0, touch_cooldown - delta)
+
 	var stick := Input.get_vector("move_left", "move_right", "move_forward", "move_back", 0.16)
 	var direction := Vector3(stick.x, 0.0, stick.y)
 	var moving := direction.length() > 0.08
 	var running := Input.get_action_strength("sprint") > 0.1 or Input.is_key_pressed(KEY_SHIFT)
-	var desired := direction * (sprint_speed if running else speed)
-	var acceleration := 27.0 if moving else 23.0
+	var top_speed := sprint_speed if running else speed
+	var desired := direction.normalized() * top_speed if moving else Vector3.ZERO
+	var acceleration := 22.0 if moving else 18.0
 	velocity.x = move_toward(velocity.x, desired.x, acceleration * delta)
 	velocity.z = move_toward(velocity.z, desired.z, acceleration * delta)
+
 	if not is_on_floor():
 		velocity.y -= 22.0 * delta
 	else:
 		velocity.y = 0.0
-	if moving:
-		look_at(global_position + direction, Vector3.UP)
-	move_and_slide()
-	_handle_ball_control(direction, moving)
-	if Input.is_action_just_pressed("kick"):
-		_kick(13.0)
-	if Input.is_action_just_pressed("power_kick"):
-		_kick(24.0)
 
-func _handle_ball_control(direction: Vector3, moving: bool) -> void:
-	if ball == null or not moving or dribble_timer > 0.0:
+	if moving:
+		facing = direction.normalized()
+		look_at(global_position + facing, Vector3.UP)
+
+	move_and_slide()
+	_handle_ball_touch(moving, running)
+
+	if Input.is_action_just_pressed("kick"):
+		_kick(12.5)
+	if Input.is_action_just_pressed("power_kick"):
+		_kick(22.0)
+
+func _handle_ball_touch(moving: bool, running: bool) -> void:
+	if ball == null or not moving or touch_cooldown > 0.0:
 		return
+
 	var offset := ball.global_position - global_position
 	var flat_offset := Vector2(offset.x, offset.z)
-	var flat_direction := Vector2(direction.x, direction.z).normalized()
-	if flat_offset.length() > 2.25 or flat_offset.dot(flat_direction) < -0.35:
+	var forward_2d := Vector2(facing.x, facing.z)
+	var distance := flat_offset.length()
+	if distance > 2.0 or flat_offset.dot(forward_2d) < -0.2:
 		return
-	var target := global_position + direction.normalized() * 1.08
-	var to_target := Vector3(target.x - ball.global_position.x, 0.0, target.z - ball.global_position.z)
-	if to_target.length() > 0.12:
+
+	var player_speed := Vector2(velocity.x, velocity.z).length()
+	var pace := clampf(player_speed / sprint_speed, 0.0, 1.0)
+	var preferred_gap := 0.72 + pace * (0.48 if running else 0.22)
+	var target := global_position + facing * preferred_gap
+	var correction := Vector3(target.x - ball.global_position.x, 0.0, target.z - ball.global_position.z)
+	var correction_length := correction.length()
+
+	if correction_length > 0.16:
 		ball.sleeping = false
-		var impulse := to_target.normalized() * clampf(to_target.length() * 2.6, 0.8, 4.2)
-		ball.apply_central_impulse(impulse)
-		ball.linear_velocity = ball.linear_velocity.limit_length(8.5)
-	dribble_timer = 0.13
+		var touch_strength := clampf(correction_length * (1.8 + pace * 1.2), 0.35, 2.4)
+		ball.apply_central_impulse(correction.normalized() * touch_strength)
+		ball.linear_velocity = ball.linear_velocity.limit_length(6.8 if running else 4.8)
+
+	touch_cooldown = lerpf(0.19, 0.105, pace)
 
 func _kick(power: float) -> void:
 	if kick_cooldown > 0.0 or ball == null:
 		return
+
 	var offset := ball.global_position - global_position
-	var forward := -global_transform.basis.z
 	var flat_offset := Vector2(offset.x, offset.z)
-	var flat_forward := Vector2(forward.x, forward.z)
-	if flat_offset.length() > 3.0 or flat_offset.dot(flat_forward) < -0.9:
+	var forward_2d := Vector2(facing.x, facing.z)
+	if flat_offset.length() > 2.6 or flat_offset.dot(forward_2d) < -0.75:
 		return
-	kick_cooldown = 0.34
+
+	kick_cooldown = 0.38
 	ball.sleeping = false
-	var aim := (forward + Vector3.UP * (0.12 if power < 18.0 else 0.2)).normalized()
+	var aim := (facing + Vector3.UP * (0.10 if power < 18.0 else 0.18)).normalized()
 	ball.apply_central_impulse(aim * power)
-	ball.linear_velocity = ball.linear_velocity.limit_length(25.0)
-
-func _cache_bones() -> void:
-	bone_ids.clear()
-	for i in range(skeleton.get_bone_count()):
-		bone_ids[skeleton.get_bone_name(i).to_lower()] = i
-
-func _set_bone_rotation(bone_name: String, rotation: Quaternion) -> void:
-	if skeleton != null and bone_ids.has(bone_name):
-		skeleton.set_bone_pose_rotation(int(bone_ids[bone_name]), rotation)
-
-func _find_skeleton(node: Node) -> Skeleton3D:
-	if node is Skeleton3D:
-		return node as Skeleton3D
-	for child in node.get_children():
-		var found := _find_skeleton(child)
-		if found:
-			return found
-	return null
+	ball.linear_velocity = ball.linear_velocity.limit_length(24.0)
