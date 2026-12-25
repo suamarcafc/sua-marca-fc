@@ -152,8 +152,8 @@ function animate(){
   const gaitSpeed=locomotionVelocity.length();
   const targets={
    Idle:actualMoving?0:1,
-   Walk:actualMoving&&!fast&&gaitSpeed<1.15?1:0,
-   Run:actualMoving&&!fast&&gaitSpeed>=1.15?1:0,
+   Walk:actualMoving&&!fast&&moveAmount<.38?1:0,
+   Run:actualMoving&&!fast&&moveAmount>=.38?1:0,
    Sprint:actualMoving&&fast?1:0
   };
   for(const name of Object.keys(gaitBlend)){
