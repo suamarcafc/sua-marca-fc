@@ -12,10 +12,10 @@ func _ready() -> void:
 	_build_pitch()
 	_build_goals()
 	_build_ball()
-	_build_player()
 	_build_camera()
 	_build_light()
 	_build_mobile_controls()
+	_build_player()
 
 func _process(_delta: float) -> void:
 	if is_instance_valid(player) and is_instance_valid(camera):
