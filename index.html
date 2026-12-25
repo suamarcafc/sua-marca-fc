@@ -62,12 +62,12 @@ const ball=new THREE.Mesh(new THREE.SphereGeometry(.11,48,32),ballMaterial);ball
 const ballShadow=new THREE.Mesh(new THREE.CircleGeometry(.15,24),new THREE.MeshBasicMaterial({color:0x07130a,transparent:true,opacity:.42,depthWrite:false}));ballShadow.rotation.x=-Math.PI/2;ballShadow.position.set(0,.022,-.48);scene.add(ballShadow);
 const keys=new Set();addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys.add(e.key.toLowerCase());if(e.key===' ')kick()});addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 let joyX=0,joyY=0,pointer=null,stick=document.querySelector('#stick'),knob=document.querySelector('#knob');function moveStick(e){let r=stick.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),max=r.width*.34,d=Math.hypot(dx,dy);if(d>max){dx*=max/d;dy*=max/d}joyX=dx/max;joyY=dy/max;knob.style.transform='translate('+dx+'px,'+dy+'px)'}stick.addEventListener('pointerdown',e=>{pointer=e.pointerId;stick.setPointerCapture(pointer);moveStick(e)});stick.addEventListener('pointermove',e=>{if(e.pointerId===pointer)moveStick(e)});function reset(){pointer=null;joyX=joyY=0;knob.style.transform='translate(0,0)'}stick.addEventListener('pointerup',reset);stick.addEventListener('pointercancel',reset);
-let velocity=new THREE.Vector3(),hasBall=true,kickLock=0,dir=new THREE.Vector3(0,0,-1),touchClock=.16,touchSide=1,moveAmount=0,previousMoving=false;
+let velocity=new THREE.Vector3(),hasBall=true,kickLock=0,dir=new THREE.Vector3(0,0,-1),touchClock=.12,touchSide=1,moveAmount=0,previousMoving=false;\nconst playerVelocity=new THREE.Vector3(),lastPlayerPosition=new THREE.Vector3();
 function kick(){if(kickLock>0)return;let d=Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z);if(d<2.5||hasBall){hasBall=false;kickLock=.35;kickAge=0;kickFoot=touchFoot;velocity.copy(dir.clone().normalize().multiplyScalar(7.2));velocity.y=1.0;status.textContent='CHUTE! Vá atrás da bola.'}else status.textContent='Aproxime-se da bola para dominar.'}
 document.querySelector('#kick').addEventListener('pointerdown',e=>{e.preventDefault();kick()});let sprint=false,sprintBtn=document.querySelector('#sprint');sprintBtn.addEventListener('pointerdown',e=>{e.preventDefault();sprint=true});for(let ev of ['pointerup','pointercancel','pointerleave'])sprintBtn.addEventListener(ev,()=>sprint=false);
 const clock=new THREE.Clock(),move=new THREE.Vector3(),target=new THREE.Vector3();
 function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);kickLock=Math.max(0,kickLock-dt);let f=(keys.has('w')||keys.has('arrowup')?-1:0)+(keys.has('s')||keys.has('arrowdown')?1:0)+joyY,s=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+joyX;move.set(s,0,f);moveAmount=Math.min(1,move.length());let moving=moveAmount>.06;const fast=sprint||keys.has('shift'),walk=moving&&!fast&&moveAmount<.38,speed=fast?6.2:(moveAmount<.38?2.8:4.0);if(moving){move.normalize();dir.copy(move);player.position.addScaledVector(move,speed*dt);const desiredYaw=Math.atan2(-move.x,-move.z)+Math.PI;let yawDelta=Math.atan2(Math.sin(desiredYaw-player.rotation.y),Math.cos(desiredYaw-player.rotation.y));player.rotation.y+=yawDelta*Math.min(1,dt*10);}
-player.position.x=THREE.MathUtils.clamp(player.position.x,-24,24);player.position.z=THREE.MathUtils.clamp(player.position.z,-40,40);
+player.position.x=THREE.MathUtils.clamp(player.position.x,-24,24);player.position.z=THREE.MathUtils.clamp(player.position.z,-40,40);\nplayerVelocity.subVectors(player.position,lastPlayerPosition).divideScalar(Math.max(dt,.001));lastPlayerPosition.copy(player.position);
 if(mixer&&playerReady){
  const jog=moving&&!fast&&!walk,targets={Idle_Loop:moving?0:1,Walk_Loop:walk?1:0,Jog_Fwd_Loop:jog?1:0,Sprint_Loop:moving&&fast?1:0};
  for(const name of Object.keys(gaitBlend)){gaitBlend[name]+=(targets[name]-gaitBlend[name])*(1-Math.exp(-dt*7));if(actions[name]){actions[name].setEffectiveWeight(gaitBlend[name]);actions[name].timeScale=name==='Jog_Fwd_Loop'?.96:(name==='Walk_Loop'?1.22:1);}}
@@ -75,21 +75,41 @@ if(mixer&&playerReady){
 }
 touchAge+=dt;kickAge+=dt;
 if(hasBall){
- const forward=dir.clone().normalize(),foot=bones['foot_'+touchFoot],footWorld=new THREE.Vector3();
- let carryTarget;
- if(moving&&foot){foot.getWorldPosition(footWorld);carryTarget=footWorld.addScaledVector(forward,.24);}
- else carryTarget=player.position.clone().addScaledVector(forward,.42);
- carryTarget.y=.11;
- const delta=carryTarget.sub(ball.position),spring=moving?38:22;
- velocity.x+=delta.x*spring*dt;velocity.z+=delta.z*spring*dt;velocity.x*=Math.exp(-9*dt);velocity.z*=Math.exp(-9*dt);
- ball.position.x+=velocity.x*dt;ball.position.z+=velocity.z*dt;ball.position.y=.11;
- if(moving){touchClock-=dt;if(touchClock<=0){touchFoot=touchSide>0?'l':'r';touchSide*=-1;touchAge=0;touchClock=fast?.30:(walk?.42:.34);}}else touchClock=.12;
- if(Math.hypot(velocity.x,velocity.z)>.08){ball.rotation.x+=velocity.z*dt/.11;ball.rotation.z-=velocity.x*dt/.11;}
+ // A bola só recebe impulso no instante do contato alternado de cada pé.
+ if(moving){
+  touchClock-=dt;
+  if(touchClock<=0){
+   touchFoot=touchSide>0?'l':'r';touchSide*=-1;touchAge=0;
+   const foot=bones['foot_'+touchFoot],footWorld=new THREE.Vector3();
+   if(foot)foot.getWorldPosition(footWorld);
+   else footWorld.copy(player.position);
+   const forward=dir.clone().normalize(),sideVec=new THREE.Vector3(-forward.z,0,forward.x);
+   const contact=footWorld.addScaledVector(forward,.19).addScaledVector(sideVec,touchFoot==='l'?.035:-.035);
+   // Contato pontual: bola parte do pé, ganha velocidade e rola livre até o próximo toque.
+   ball.position.set(contact.x,.11,contact.z);
+   const pace=Math.min(playerVelocity.length(),fast?6.2:4.0);
+   velocity.x=forward.x*(1.05+pace*.30)+playerVelocity.x*.28;
+   velocity.z=forward.z*(1.05+pace*.30)+playerVelocity.z*.28;
+   velocity.y=0;
+   touchClock=fast?.34:(walk?.48:.39);
+  }
+ }else{
+  // Parado: a bola repousa ao alcance do pé, sem força de atração contínua.
+  velocity.x*=Math.exp(-12*dt);velocity.z*=Math.exp(-12*dt);
+  if(velocity.length()<.12){
+   const forward=dir.clone().normalize(),rest=player.position.clone().addScaledVector(forward,.43);
+   ball.position.x=THREE.MathUtils.lerp(ball.position.x,rest.x,1-Math.exp(-12*dt));
+   ball.position.z=THREE.MathUtils.lerp(ball.position.z,rest.z,1-Math.exp(-12*dt));
+  }
+ }
+ ball.position.y=.11;
+ if(Math.hypot(velocity.x,velocity.z)>.04){ball.position.x+=velocity.x*dt;ball.position.z+=velocity.z*dt;ball.rotation.x+=velocity.z*dt/.11;ball.rotation.z-=velocity.x*dt/.11;}
+ velocity.x*=Math.exp(-1.8*dt);velocity.z*=Math.exp(-1.8*dt);
 }else{
  velocity.y-=9.8*dt;ball.position.addScaledVector(velocity,dt);if(ball.position.y<.11){ball.position.y=.11;if(velocity.y<0)velocity.y*=-.28}
  velocity.x*=Math.pow(.982,dt*60);velocity.z*=Math.pow(.982,dt*60);if(Math.abs(velocity.x)<.05)velocity.x=0;if(Math.abs(velocity.z)<.05)velocity.z=0;
- if(velocity.length()<1.15&&Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z)<1.55){hasBall=true;velocity.multiplyScalar(.18);status.textContent='BOLA DOMINADA!'}
- if(Math.abs(ball.position.x)>25)velocity.x*=-.65;if(Math.abs(ball.position.z)>42)velocity.z*=-.65;ball.rotation.x+=velocity.z*dt/.13;ball.rotation.z-=velocity.x*dt/.13
+ if(velocity.length()<1.15&&Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z)<.85){hasBall=true;velocity.multiplyScalar(.12);touchClock=.08;status.textContent='BOLA DOMINADA!'}
+ if(Math.abs(ball.position.x)>25)velocity.x*=-.65;if(Math.abs(ball.position.z)>42)velocity.z*=-.65;ball.rotation.x+=velocity.z*dt/.11;ball.rotation.z-=velocity.x*dt/.11
 }
 ballShadow.position.set(ball.position.x,.022,ball.position.z);
 const ballDx=ball.position.x-player.position.x;
