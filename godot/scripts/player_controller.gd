@@ -21,6 +21,7 @@ var active_animation := ""
 
 func _ready() -> void:
 	ball = get_node_or_null(ball_path) as RigidBody3D
+	rotation = Vector3.ZERO
 	_setup_mocap()
 
 func _physics_process(delta: float) -> void:
@@ -34,6 +35,7 @@ func _physics_process(delta: float) -> void:
 	var top_speed := sprint_speed if running else speed
 	var desired := direction.normalized() * top_speed if moving else Vector3.ZERO
 	var acceleration := 22.0 if moving else 18.0
+
 	velocity.x = move_toward(velocity.x, desired.x, acceleration * delta)
 	velocity.z = move_toward(velocity.z, desired.z, acceleration * delta)
 
@@ -43,8 +45,11 @@ func _physics_process(delta: float) -> void:
 		velocity.y = 0.0
 
 	if moving:
-		facing = direction.normalized()
-		look_at(global_position + facing, Vector3.UP)
+		facing = Vector3(direction.x, 0.0, direction.z).normalized()
+		# Gira so na horizontal (nunca tomba o corpo)
+		rotation.y = atan2(-facing.x, -facing.z)
+		rotation.x = 0.0
+		rotation.z = 0.0
 
 	move_and_slide()
 	_handle_ball_touch(moving, running)
@@ -60,6 +65,9 @@ func _setup_mocap() -> void:
 	if visual == null:
 		return
 
+	visual.rotation = Vector3.ZERO
+	visual.position = Vector3.ZERO
+
 	animation_player = _find_animation_player(visual)
 	if animation_player == null:
 		animation_player = AnimationPlayer.new()
@@ -72,7 +80,7 @@ func _setup_mocap() -> void:
 	add_child(retargeter)
 	var loaded := retargeter.install_on_player(visual, animation_player)
 	if loaded <= 0:
-		push_warning("SUA MARCA FC: nenhuma animação mocap pôde ser aplicada ao esqueleto.")
+		push_warning("SUA MARCA FC: nenhuma animacao mocap pode ser aplicada ao esqueleto.")
 		return
 
 	dribble_animation = _find_clip("01_dribble_")
@@ -102,13 +110,13 @@ func _play_clip(clip_name: String) -> void:
 	active_animation = clip_name
 	animation_player.play(clip_name, 0.12)
 
-func _update_movement_animation(_moving: bool) -> void:
+func _update_movement_animation(moving: bool) -> void:
 	if kick_cooldown > 0.0:
 		return
-	# Keep a real animated pose even while standing still. Pausing the first
-	# frame of a mocap clip can freeze the character in its source T-pose.
-	if not dribble_animation.is_empty():
+	if moving and not dribble_animation.is_empty():
 		_play_clip(dribble_animation)
+	elif animation_player != null and animation_player.is_playing() and active_animation == dribble_animation:
+		animation_player.stop()
 
 func _handle_ball_touch(moving: bool, running: bool) -> void:
 	if ball == null or not moving or touch_cooldown > 0.0:
@@ -128,15 +136,12 @@ func _handle_ball_touch(moving: bool, running: bool) -> void:
 	if not running:
 		desired_gap = lerpf(NORMAL_TOUCH_GAP, 0.94, pace)
 
-	# A bola só recebe um toque quando entra na zona de alcance do pé.
-	# Não há ímã nem correção contínua: o intervalo e a força crescem com a velocidade.
 	if distance > desired_gap + 0.10:
 		touch_cooldown = 0.055
 		return
 
 	ball.sleeping = false
 	ball.linear_velocity = facing * (player_speed + 1.5)
-
 	touch_cooldown = lerpf(0.24, 0.115, pace)
 
 func _kick(power: float, is_power: bool) -> void:
