@@ -20,7 +20,7 @@ function goal(z){let g=new THREE.Group(),mat=new THREE.MeshStandardMaterial({col
 // Rigged human footballer + skeletal locomotion clips (CC0 Quaternius assets).
 const player=new THREE.Group();player.rotation.y=Math.PI;scene.add(player);
 let mixer=null,playerReady=false,rigModel=null,touchAge=1,kickAge=1,touchFoot='r',kickFoot='r';
-const bones={},actions={},gaitBlend={Idle:1,Walk:0,Run:0};
+const bones={},actions={},gaitBlend={Idle:1,Walk:0,Run:0,Sprint:0};
 const rigLoader=new GLTFLoader();rigLoader.setMeshoptDecoder(MeshoptDecoder);
 async function loadRigAsset(path){
  const response=await fetch(path);if(!response.ok)throw new Error('HTTP '+response.status+' ao carregar '+path);
@@ -31,7 +31,7 @@ async function loadRigAsset(path){
 // Novo jogador humanoide: rig Mixamo de 65 ossos, GLB gratuito CC BY 4.0.
 const HUMAN_GLB='https://models.vinish.dev/animations/mannequin-man.glb';
 function setupPlayer(body,animationClips=body.animations){
- const model=body.scene;rigModel=model;model.updateMatrixWorld(true);
+ const model=body.scene;rigModel=model;model.traverse(o=>{if(o.name==='Body_LOD1'||o.name==='Body_LOD2')o.visible=false;});model.updateMatrixWorld(true);
  const bounds=new THREE.Box3().setFromObject(model),height=Math.max(.01,bounds.max.y-bounds.min.y),scale=1.82/height;
  model.scale.setScalar(scale);model.position.y=-bounds.min.y*scale;
  model.traverse(o=>{
@@ -58,7 +58,7 @@ function setupPlayer(body,animationClips=body.animations){
  for(const side of ['l','r']){attachKit('calf_'+side,new THREE.CylinderGeometry(.075*unit,.085*unit,.34*unit,10),sockMat,[0,-.08*unit,0],[1,1,1]);attachKit('foot_'+side,new THREE.BoxGeometry(.27*unit,.105*unit,.14*unit),bootMat,[0,-.035*unit,-.035*unit],[1,1,1]);}
  attachKit('Head',new THREE.SphereGeometry(.115*unit,16,10,0,Math.PI*2,0,Math.PI*.55),hairMat,[0,.075*unit,0],[1.04,1,1.08]);
  mixer=new THREE.AnimationMixer(model);
- const clipNames={Idle:['Idle','Idle_Loop'],Walk:['Walk','Walk_Loop'],Run:['Run','Jog_Fwd_Loop','Sprint_Loop'],Kick:['Kick','Kick_Soccerball_2'],Crouch:['Crouch','Crouch_Idle_Loop'],Lunge:['Lunge'],Backward:['Walk Backward'],Cheer:['Cheering','Dance_Loop']};
+ const clipNames={Idle:['Idle_Loop'],Walk:['Walk_Loop'],Run:['Jog_Fwd_Loop'],Sprint:['Sprint_Loop'],Crouch:['Crouch_Idle_Loop'],Cheer:['Dance_Loop']};
  for(const [key,clipName] of Object.entries(clipNames)){
   const candidates=Array.isArray(clipName)?clipName:[clipName];const clip=animationClips.find(c=>candidates.some(n=>c.name.toLowerCase()===n.toLowerCase()));
   if(clip){const action=mixer.clipAction(clip);actions[key]=action;if(['Idle','Walk','Run'].includes(key))action.play();else action.setLoop(THREE.LoopOnce,1);}
@@ -66,32 +66,36 @@ function setupPlayer(body,animationClips=body.animations){
  if(actions.Idle)actions.Idle.setEffectiveWeight(1);
  playerReady=true;status.textContent='Jogador carregado.';
 }
-const MOTION_BASE='https://huggingface.co/datasets/codepawl/100style-glb/resolve/main/objects/Neutral_FW/Neutral_FW.glb';
-const MOTION_FILES={
- Idle:'https://huggingface.co/datasets/codepawl/100style-glb/resolve/main/objects/Neutral_ID/Neutral_ID.glb',
- Walk:'https://huggingface.co/datasets/codepawl/100style-glb/resolve/main/objects/Neutral_FW/Neutral_FW.glb',
- Run:'https://huggingface.co/datasets/codepawl/100style-glb/resolve/main/objects/Neutral_FR/Neutral_FR.glb',
- Backward:'https://huggingface.co/datasets/codepawl/100style-glb/resolve/main/objects/Neutral_BW/Neutral_BW.glb',
- SideStep:'https://huggingface.co/datasets/codepawl/100style-glb/resolve/main/objects/Neutral_SW/Neutral_SW.glb'
-};
 async function loadPlayer(){
  try{
-  status.textContent='Carregando novo jogador e movimentos capturados...';
-  const base=await rigLoader.loadAsync(MOTION_BASE);
-  const clips=[];
-  for(const [name,url] of Object.entries(MOTION_FILES)){
-   try{const asset=url===MOTION_BASE?base:await rigLoader.loadAsync(url);if(asset.animations?.[0]){const clip=asset.animations[0].clone();clip.name=name;
-    // Remove deslocamento horizontal do osso raiz (root motion). O deslocamento no campo é controlado pela física do jogo.
-    for(const track of clip.tracks){if(/(root|hips|pelvis)/i.test(track.name)&&/\.position$/.test(track.name)){const v=track.values;for(let k=0;k<v.length;k+=3){v[k]=v[0];v[k+2]=v[2];}}}
-    clips.push(clip);}}
-   catch(e){console.warn('Movimento 100STYLE indisponível:',name,e);}
-  }
-  if(!clips.some(c=>c.name==='Walk')||!clips.some(c=>c.name==='Run'))throw new Error('Não foi possível carregar os movimentos principais 100STYLE.');
-  setupPlayer(base,clips);
-  status.textContent='Novo jogador 100STYLE carregado • captura de movimento.';
+  status.textContent='Carregando jogador e animações compatíveis do próprio projeto...';
+  const [body,motionAsset]=await Promise.all([
+   loadRigAsset('./assets/player.glb.b64'),
+   loadRigAsset('./assets/anims.glb.b64')
+  ]);
+  const clips=(motionAsset.animations||[]).map(source=>{
+   const clip=source.clone();
+   clip.tracks=clip.tracks.filter(track=>{
+    // A direção global é controlada pelo personagem no campo. A rotação do osso raiz
+    // não pode sobrepor essa orientação nem introduzir giros independentes.
+    if(/(^|[|/])root\.quaternion$/i.test(track.name))return false;
+    // Retira root motion horizontal: a física desloca o jogador, a animação move os pés.
+    if(/(^|[|/])root\.position$/i.test(track.name)){
+     const values=track.values;
+     for(let k=0;k<values.length;k+=3){values[k]=values[0];values[k+2]=values[2];}
+    }
+    return true;
+   });
+   return clip;
+  });
+  const required=['Idle_Loop','Walk_Loop','Jog_Fwd_Loop','Sprint_Loop'];
+  const missing=required.filter(name=>!clips.some(clip=>clip.name===name));
+  if(missing.length)throw new Error('Animações ausentes no pacote local: '+missing.join(', '));
+  setupPlayer(body,clips);
+  status.textContent='Jogador e movimentos compatíveis carregados.';
  }catch(err){
-  console.error('Falha ao carregar a nova base 100STYLE:',err);
-  status.textContent='Falha ao carregar a nova base de movimentos. Recarregue para tentar novamente.';
+  console.error('Falha ao carregar jogador/animações locais:',err);
+  status.textContent='Falha ao carregar o jogador. Verifique os arquivos locais do projeto.';
  }
 }
 loadPlayer();
@@ -108,64 +112,126 @@ let velocity=new THREE.Vector3(),kickLock=0,dir=new THREE.Vector3(0,0,-1),touchC
 const playerVelocity=new THREE.Vector3(),lastPlayerPosition=new THREE.Vector3(),locomotionVelocity=new THREE.Vector3();
 function kick(){if(kickLock>0)return;let d=Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z);if(d<1.35){if(actions.Kick){actions.Kick.reset();actions.Kick.setEffectiveWeight(1);actions.Kick.timeScale=1.05;actions.Kick.play();}kickLock=.35;kickAge=0;kickFoot=touchFoot;velocity.addScaledVector(dir.clone().normalize(),7.2);const speed=Math.hypot(velocity.x,velocity.z);if(speed>12)velocity.multiplyScalar(12/speed);status.textContent='CHUTE! Vá atrás da bola.'}else status.textContent='Aproxime-se da bola para dominar.'}
 document.querySelector('#kick').addEventListener('pointerdown',e=>{e.preventDefault();kick()});let sprint=false,sprintBtn=document.querySelector('#sprint');sprintBtn.addEventListener('pointerdown',e=>{e.preventDefault();sprint=true});for(let ev of ['pointerup','pointercancel','pointerleave'])sprintBtn.addEventListener(ev,()=>sprint=false);
-const clock=new THREE.Clock(),move=new THREE.Vector3(),target=new THREE.Vector3();
-function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);kickLock=Math.max(0,kickLock-dt);let f=(keys.has('w')||keys.has('arrowup')?-1:0)+(keys.has('s')||keys.has('arrowdown')?1:0)+joyY,s=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+joyX;move.set(s,0,f);moveAmount=Math.min(1,move.length());let moving=moveAmount>.06;const fast=sprint||keys.has('shift'),walk=moving&&!fast&&moveAmount<.38;
- // Velocidades humanas em m/s: caminhada 1,5; corrida leve 2,4; sprint 4,0.
- const speed=fast?4.0:(moveAmount<.38?1.5:2.4);
- const desiredVelocity=moving?move.clone().normalize().multiplyScalar(speed*moveAmount):new THREE.Vector3();
- const response=moving?(fast?3.8:3.2):4.8;
+const clock=new THREE.Clock(),move=new THREE.Vector3(),forward=new THREE.Vector3(),desiredVelocity=new THREE.Vector3(),toBallFlat=new THREE.Vector3(),lateralAxis=new THREE.Vector3();
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.033);
+ kickLock=Math.max(0,kickLock-dt);
+ const f=(keys.has('w')||keys.has('arrowup')?-1:0)+(keys.has('s')||keys.has('arrowdown')?1:0)+joyY;
+ const side=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+joyX;
+ move.set(side,0,f);
+ const moveAmount=Math.min(1,move.length());
+ const moving=moveAmount>.06;
+ const fast=sprint||keys.has('shift');
+ const walk=moving&&!fast&&moveAmount<.38;
+
+ // O corpo vira primeiro; a trajetória acompanha a direção do peito, sem deslizar de lado.
+ let steeringAngle=0;
+ if(moving){
+  const targetYaw=Math.atan2(move.x,move.z);
+  const yawDelta=Math.atan2(Math.sin(targetYaw-player.rotation.y),Math.cos(targetYaw-player.rotation.y));
+  steeringAngle=Math.abs(yawDelta);
+  const maxTurnRate=2.8;
+  player.rotation.y+=THREE.MathUtils.clamp(yawDelta,-maxTurnRate*dt,maxTurnRate*dt);
+ }
+ forward.set(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y)).normalize();
+ const baseSpeed=fast?4.0:(moveAmount<.38?1.5:2.4);
+ const turnFactor=steeringAngle>1.8?.12:1-steeringAngle/1.8*.42;
+ desiredVelocity.copy(forward).multiplyScalar(moving?baseSpeed*moveAmount*turnFactor:0);
+ const response=moving?4.4:5.2;
  locomotionVelocity.lerp(desiredVelocity,1-Math.exp(-response*dt));
  if(locomotionVelocity.length()<.025)locomotionVelocity.set(0,0,0);
- const actualMoving=locomotionVelocity.length()>.055;if(actualMoving){const travel=locomotionVelocity.clone().normalize();dir.copy(travel);player.position.addScaledVector(locomotionVelocity,dt);}
-// O jogador mantém a última direção de deslocamento quando para.
- // Em movimento, o eixo frontal do corpo acompanha a velocidade real no campo.
- // A bola não controla a orientação do corpo nem da cabeça.
-if(actualMoving&&locomotionVelocity.lengthSq()>.01){
- dir.copy(locomotionVelocity).normalize();
- const desiredYaw=Math.atan2(dir.x,dir.z);
- let yawDelta=Math.atan2(Math.sin(desiredYaw-player.rotation.y),Math.cos(desiredYaw-player.rotation.y));
- const maxTurn=5.2*dt;
- player.rotation.y+=THREE.MathUtils.clamp(yawDelta,-maxTurn,maxTurn);
-}
-player.position.x=THREE.MathUtils.clamp(player.position.x,-24,24);player.position.z=THREE.MathUtils.clamp(player.position.z,-40,40);
-playerVelocity.subVectors(player.position,lastPlayerPosition).divideScalar(Math.max(dt,.001));lastPlayerPosition.copy(player.position);
-if(mixer&&playerReady){
- const gaitSpeed=locomotionVelocity.length();const targets={Idle:actualMoving?0:1,Walk:actualMoving&&gaitSpeed<1.9?1:0,Run:actualMoving&&gaitSpeed>=1.9?1:0};
- for(const name of Object.keys(gaitBlend)){gaitBlend[name]+=(targets[name]-gaitBlend[name])*(1-Math.exp(-dt*7));if(actions[name]){actions[name].setEffectiveWeight(gaitBlend[name]);actions[name].timeScale=name==='Walk'?THREE.MathUtils.clamp(gaitSpeed/1.5,.72,1.12):(fast?THREE.MathUtils.clamp(gaitSpeed/3.8,.78,1.12):THREE.MathUtils.clamp(gaitSpeed/2.4,.72,1.08));}}
- mixer.update(dt);if(rigModel){
-  const lean=actualMoving?(fast?-.07:(walk?0:-.018)):0;rigModel.rotation.x+=(lean-rigModel.rotation.x)*(1-Math.exp(-dt*4));
+ const actualMoving=locomotionVelocity.length()>.055;
+ if(actualMoving){
+  dir.copy(locomotionVelocity).normalize();
+  player.position.addScaledVector(locomotionVelocity,dt);
  }
-}
-touchAge+=dt;kickAge+=dt;
-// Bola livre: nunca é teletransportada para o pé; cada contato soma impulso.
-if(actualMoving){touchClock-=dt;if(touchClock<=0){
- touchFoot=touchSide>0?'l':'r';touchSide*=-1;touchAge=0;
- const pace=Math.min(locomotionVelocity.length(),fast?6.2:(walk?2.8:4.0));
- const toBallFlat=new THREE.Vector3(ball.position.x-player.position.x,0,ball.position.z-player.position.z);
- const ballDistance=toBallFlat.length();
- // Janela ampla de contato: a bola pode estar ligeiramente ao lado do pé, não só num ponto exato.
- const forward=player.localToWorld(new THREE.Vector3(0,0,1)).sub(player.position).setY(0).normalize();
-  const lateralAxis=new THREE.Vector3(-forward.z,0,forward.x);
-  const forwardGap=toBallFlat.dot(forward),sideGap=Math.abs(toBallFlat.dot(lateralAxis));
-  // Contato de condução só acontece na zona à frente do jogador, junto à passada.
-  if(forwardGap>.12&&forwardGap<.78&&sideGap<.42&&ball.position.y<.28){
-  const travel=locomotionVelocity.clone().normalize();
-  const pushDir=travel.clone().multiplyScalar(.82).addScaledVector(forward,.18).normalize();
-  const desiredSpeed=walk?1.0:(fast?2.15:1.45);
-  velocity.x=THREE.MathUtils.lerp(velocity.x,pushDir.x*desiredSpeed,.72);
-  velocity.z=THREE.MathUtils.lerp(velocity.z,pushDir.z*desiredSpeed,.72);
-  const maxRoll=fast?3.1:2.0,rollSpeed=Math.hypot(velocity.x,velocity.z);if(rollSpeed>maxRoll)velocity.multiplyScalar(maxRoll/rollSpeed);
+ player.position.x=THREE.MathUtils.clamp(player.position.x,-24,24);
+ player.position.z=THREE.MathUtils.clamp(player.position.z,-40,40);
+ playerVelocity.subVectors(player.position,lastPlayerPosition).divideScalar(Math.max(dt,.001));
+ lastPlayerPosition.copy(player.position);
+
+ if(mixer&&playerReady){
+  const gaitSpeed=locomotionVelocity.length();
+  const targets={
+   Idle:actualMoving?0:1,
+   Walk:actualMoving&&!fast&&gaitSpeed<1.15?1:0,
+   Run:actualMoving&&!fast&&gaitSpeed>=1.15?1:0,
+   Sprint:actualMoving&&fast?1:0
+  };
+  for(const name of Object.keys(gaitBlend)){
+   gaitBlend[name]+=(targets[name]-gaitBlend[name])*(1-Math.exp(-dt*8));
+   const action=actions[name];
+   if(action){
+    action.setEffectiveWeight(gaitBlend[name]);
+    action.timeScale=name==='Walk'
+     ?THREE.MathUtils.clamp(gaitSpeed/1.5,.78,1.25)
+     :name==='Sprint'
+      ?THREE.MathUtils.clamp(gaitSpeed/4,.82,1.2)
+      :THREE.MathUtils.clamp(gaitSpeed/2.4,.78,1.2);
+   }
+  }
+  mixer.update(dt);
+  if(rigModel){
+   const lean=actualMoving?(fast?-.055:(walk?0:-.012)):0;
+   rigModel.rotation.x+=(lean-rigModel.rotation.x)*(1-Math.exp(-dt*4));
+  }
  }
- touchClock=fast?.28:(walk?.34:.31);
- }}else{touchClock=Math.min(touchClock,.12);}
-ball.position.y=.11;ball.position.x+=velocity.x*dt;ball.position.z+=velocity.z*dt;const rollingFriction=Math.exp(-.72*dt);velocity.x*=rollingFriction;velocity.z*=rollingFriction;if(Math.hypot(velocity.x,velocity.z)<.025){velocity.x=0;velocity.z=0;}ball.rotation.x+=velocity.z*dt/.11;ball.rotation.z-=velocity.x*dt/.11;if(Math.abs(ball.position.x)>25){ball.position.x=Math.sign(ball.position.x)*25;velocity.x*=-.58;}if(Math.abs(ball.position.z)>43){ball.position.z=Math.sign(ball.position.z)*43;velocity.z*=-.58;}const ballDistance=Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z);if(ballDistance<1.02){status.textContent='BOLA AO ALCANCE • MOVIMENTE-SE PARA CONDUZIR.';}
-ballShadow.position.set(ball.position.x,.022,ball.position.z);
-const ballDx=ball.position.x-player.position.x;
-const lateral=THREE.MathUtils.clamp(ballDx*.18+player.position.x*.06,-2.5,2.5);
-const camPos=new THREE.Vector3(player.position.x+lateral,6.8,player.position.z+12.5);
-const look=new THREE.Vector3(player.position.x,1.15,player.position.z-18);
-camera.position.lerp(camPos,1-Math.exp(-dt*5.5));camera.lookAt(look);camera.fov=THREE.MathUtils.lerp(camera.fov,58,1-Math.exp(-dt*3));camera.updateProjectionMatrix();
-// Cabeça acompanha a orientação natural do corpo; não rastreia a bola.
-renderer.render(scene,camera)}
+
+ touchAge+=dt;
+ kickAge+=dt;
+ // Condução permanece subordinada à passada e à orientação real do jogador.
+ if(actualMoving){
+  touchClock-=dt;
+  if(touchClock<=0){
+   touchFoot=touchSide>0?'l':'r';
+   touchSide*=-1;
+   touchAge=0;
+   toBallFlat.set(ball.position.x-player.position.x,0,ball.position.z-player.position.z);
+   const ballDistance=toBallFlat.length();
+   const playerForward=player.localToWorld(new THREE.Vector3(0,0,1)).sub(player.position).setY(0).normalize();
+   lateralAxis.set(-playerForward.z,0,playerForward.x);
+   const forwardGap=toBallFlat.dot(playerForward);
+   const sideGap=Math.abs(toBallFlat.dot(lateralAxis));
+   if(forwardGap>.12&&forwardGap<.78&&sideGap<.42&&ball.position.y<.28){
+    const travel=locomotionVelocity.clone().normalize();
+    const pushDir=travel.multiplyScalar(.82).addScaledVector(playerForward,.18).normalize();
+    const desiredBallSpeed=walk?1.0:(fast?2.15:1.45);
+    velocity.x=THREE.MathUtils.lerp(velocity.x,pushDir.x*desiredBallSpeed,.72);
+    velocity.z=THREE.MathUtils.lerp(velocity.z,pushDir.z*desiredBallSpeed,.72);
+    const maxRoll=fast?3.1:2.0;
+    const rollSpeed=Math.hypot(velocity.x,velocity.z);
+    if(rollSpeed>maxRoll)velocity.multiplyScalar(maxRoll/rollSpeed);
+   }
+   touchClock=fast?.28:(walk?.34:.31);
+  }
+ }else{
+  touchClock=Math.min(touchClock,.12);
+ }
+ ball.position.y=.11;
+ ball.position.x+=velocity.x*dt;
+ ball.position.z+=velocity.z*dt;
+ const rollingFriction=Math.exp(-.72*dt);
+ velocity.x*=rollingFriction;
+ velocity.z*=rollingFriction;
+ if(Math.hypot(velocity.x,velocity.z)<.025){velocity.x=0;velocity.z=0;}
+ ball.rotation.x+=velocity.z*dt/.11;
+ ball.rotation.z-=velocity.x*dt/.11;
+ if(Math.abs(ball.position.x)>25){ball.position.x=Math.sign(ball.position.x)*25;velocity.x*=-.58;}
+ if(Math.abs(ball.position.z)>43){ball.position.z=Math.sign(ball.position.z)*43;velocity.z*=-.58;}
+ const ballDistance=Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z);
+ if(ballDistance<1.02)status.textContent='BOLA AO ALCANCE • MOVIMENTE-SE PARA CONDUZIR.';
+ ballShadow.position.set(ball.position.x,.022,ball.position.z);
+
+ const ballDx=ball.position.x-player.position.x;
+ const lateral=THREE.MathUtils.clamp(ballDx*.18+player.position.x*.06,-2.5,2.5);
+ const camPos=new THREE.Vector3(player.position.x+lateral,6.8,player.position.z+12.5);
+ const look=new THREE.Vector3(player.position.x,1.15,player.position.z-18);
+ camera.position.lerp(camPos,1-Math.exp(-dt*5.5));
+ camera.lookAt(look);
+ camera.fov=THREE.MathUtils.lerp(camera.fov,58,1-Math.exp(-dt*3));
+ camera.updateProjectionMatrix();
+ renderer.render(scene,camera);
+}
 camera.position.set(0,6.8,12.5);status.textContent='Carregando jogador 3D...';animate();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 </script></body></html>
