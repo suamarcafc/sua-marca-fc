@@ -93,7 +93,7 @@ func _build_ball() -> void:
 	ball = RigidBody3D.new()
 	ball.name = "Ball"
 	ball.mass = 0.43
-	ball.position = Vector3(0, 0.35, -2)
+	ball.position = Vector3(0, 0.28, 1.55)
 	ball.continuous_cd = true
 	var shape := SphereShape3D.new()
 	shape.radius = 0.22
