@@ -8,12 +8,26 @@ var visual: Node3D
 var kick_cooldown := 0.0
 var animation_player: AnimationPlayer
 var active_animation := ""
+var mocap_retargeter: MocapRetargeter
 
 func _ready() -> void:
 	ball = get_node_or_null(ball_path) as RigidBody3D
 	visual = get_node_or_null("Visual")
 	if visual:
 		animation_player = _find_animation_player(visual)
+		if animation_player == null:
+			animation_player = AnimationPlayer.new()
+			animation_player.name = "MocapAnimationPlayer"
+			animation_player.root_node = NodePath("..")
+			visual.add_child(animation_player)
+		mocap_retargeter = MocapRetargeter.new()
+		mocap_retargeter.name = "MocapRetargeter"
+		add_child(mocap_retargeter)
+		var imported := mocap_retargeter.install_on_player(visual, animation_player)
+		if imported == 0:
+			push_warning("SUA MARCA FC: nenhum clipe FBX pôde ser ligado ao esqueleto do jogador.")
+		else:
+			print("SUA MARCA FC: ", imported, " clipes FBX ligados ao jogador.")
 		_play_motion(["idle", "standing", "breathing"])
 
 func _physics_process(delta: float) -> void:
@@ -66,7 +80,7 @@ func _kick(power: float) -> void:
 	var impulse_direction := (forward + Vector3.UP * 0.13).normalized()
 	ball.apply_central_impulse(impulse_direction * power)
 	if animation_player:
-		_play_motion(["kick", "shoot", "strike"])
+		_play_motion(["power_kick", "side_foot_kick", "penalty_kick", "kick", "shoot", "strike"])
 
 func _find_animation_player(node: Node) -> AnimationPlayer:
 	if node is AnimationPlayer:
