@@ -8,7 +8,8 @@ var visual: Node3D
 var kick_cooldown := 0.0
 var animation_player: AnimationPlayer
 var active_animation := ""
-var mocap_retargeter: MocapRetargeter
+const MOCAP_RETARGETER_SCRIPT = preload("res://scripts/mocap_retargeter.gd")
+var mocap_retargeter: Node
 
 func _ready() -> void:
 	ball = get_node_or_null(ball_path) as RigidBody3D
@@ -20,15 +21,8 @@ func _ready() -> void:
 			animation_player.name = "MocapAnimationPlayer"
 			animation_player.root_node = NodePath("..")
 			visual.add_child(animation_player)
-		mocap_retargeter = MocapRetargeter.new()
-		mocap_retargeter.name = "MocapRetargeter"
-		add_child(mocap_retargeter)
-		var imported := mocap_retargeter.install_on_player(visual, animation_player)
-		if imported == 0:
-			push_warning("SUA MARCA FC: nenhum clipe FBX pôde ser ligado ao esqueleto do jogador.")
-		else:
-			print("SUA MARCA FC: ", imported, " clipes FBX ligados ao jogador.")
 		_play_motion(["idle", "standing", "breathing"])
+		_load_mocap_later.call_deferred()
 
 func _physics_process(delta: float) -> void:
 	kick_cooldown = maxf(0.0, kick_cooldown - delta)
@@ -102,3 +96,17 @@ func _play_motion(candidates: Array) -> void:
 					active_animation = animation_name
 					animation_player.play(animation_name, 0.18)
 				return
+
+
+func _load_mocap_later() -> void:
+	await get_tree().create_timer(1.5).timeout
+	if not is_instance_valid(visual) or not is_instance_valid(animation_player):
+		return
+	mocap_retargeter = MOCAP_RETARGETER_SCRIPT.new()
+	mocap_retargeter.name = "MocapRetargeter"
+	add_child(mocap_retargeter)
+	var imported = await mocap_retargeter.install_on_player(visual, animation_player)
+	if imported == 0:
+		push_warning("SUA MARCA FC: nenhum clipe FBX pôde ser ligado ao esqueleto do jogador.")
+	else:
+		print("SUA MARCA FC: ", imported, " clipes FBX ligados ao jogador.")
