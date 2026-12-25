@@ -84,9 +84,10 @@ func install_on_player(visual: Node3D, target_player: AnimationPlayer) -> int:
 		push_warning("Mocap: no Skeleton3D found in player.glb")
 		return 0
 
-	var target_root := target_player.get_node_or_null(target_player.root_node)
-	if target_root == null:
-		target_root = visual
+	# AnimationPlayer paths must be relative to the model root, not to the
+	# AnimationPlayer node itself (a frequent cause of a permanent T-pose).
+	target_player.root_node = target_player.get_path_to(visual)
+	var target_root: Node = visual
 	var target_skeleton_path := target_root.get_path_to(target_skeleton)
 	var library := AnimationLibrary.new()
 	var files := DirAccess.get_files_at(MOTION_DIR)
@@ -97,14 +98,14 @@ func install_on_player(visual: Node3D, target_player: AnimationPlayer) -> int:
 			continue
 		var source_scene := load(MOTION_DIR.path_join(file_name)) as PackedScene
 		if source_scene == null:
-			skipped.append(file_name + ": import FBX failed")
+			skipped.append(file_name + ": FBX não importado")
 			continue
 
 		var source_instance := source_scene.instantiate()
 		var source_anim := _find_animation_player(source_instance)
 		var source_skeleton := _find_skeleton(source_instance)
 		if source_anim == null or source_skeleton == null:
-			skipped.append(file_name + ": missing AnimationPlayer/Skeleton3D")
+			skipped.append(file_name + ": sem AnimationPlayer/Skeleton3D")
 			source_instance.free()
 			continue
 
@@ -120,33 +121,25 @@ func install_on_player(visual: Node3D, target_player: AnimationPlayer) -> int:
 				continue
 
 			var clip := source_clip.duplicate(true) as Animation
-			var original_tracks := clip.get_track_count()
-			for track_index in range(original_tracks):
+			var mapped_count := 0
+			for track_index in range(clip.get_track_count() - 1, -1, -1):
 				var old_path := clip.track_get_path(track_index)
 				var old_text := String(old_path)
-				var source_text := String(source_skeleton_path)
-				if not old_text.begins_with(source_text):
-					continue
+				var subnames := String(old_path.get_concatenated_subnames())
+				var source_bone := _extract_source_bone(subnames, old_text)
+				var target_bone := _retarget_bone_name(source_bone, target_skeleton)
 
-				var suffix := old_text.substr(source_text.length())
-				if suffix.begins_with(":"):
-					var source_bone := suffix.substr(1)
-					var target_bone := _retarget_bone_name(source_bone, target_skeleton)
-					if not target_bone.is_empty():
-						clip.track_set_path(track_index, NodePath(String(target_skeleton_path) + ":" + target_bone))
-					else:
-						# Keep the original path; validation below removes unsupported bones.
-						clip.track_set_path(track_index, NodePath(String(target_skeleton_path) + suffix))
-				else:
-					clip.track_set_path(track_index, NodePath(String(target_skeleton_path) + suffix))
+				if not target_bone.is_empty():
+					clip.track_set_path(track_index, NodePath(String(target_skeleton_path) + ":" + target_bone))
+					mapped_count += 1
+				elif old_text.begins_with(String(source_skeleton_path)):
+					# Drop source-only bones/tracks; never leave paths pointing at the FBX rig.
+					clip.remove_track(track_index)
+				elif clip.track_get_type(track_index) in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D]:
+					clip.remove_track(track_index)
 
-			for i in range(clip.get_track_count() - 1, -1, -1):
-				if not _track_exists(target_root, clip.track_get_path(i)):
-					clip.remove_track(i)
-
-			var usable_tracks := clip.get_track_count()
-			print("Mocap ", file_name, " / ", animation_name, ": ", usable_tracks, " de ", original_tracks, " faixas compatíveis")
-			if usable_tracks == 0:
+			print("Mocap ", file_name, " / ", animation_name, ": ", mapped_count, " ossos ligados ao jogador")
+			if mapped_count == 0:
 				continue
 
 			var safe_name := prefix + "_" + String(animation_name).to_lower().replace(" ", "_")
@@ -161,8 +154,19 @@ func install_on_player(visual: Node3D, target_player: AnimationPlayer) -> int:
 		target_player.add_animation_library("mocap", library)
 		loaded_count = library.get_animation_list().size()
 
-	print("Mocap: ", loaded_count, " animações carregadas; ", skipped.size(), " arquivos ignorados.")
+	print("Mocap: ", loaded_count, " animações; ", skipped.size(), " FBX ignorados.")
 	return loaded_count
+
+
+func _extract_source_bone(subnames: String, full_path: String) -> String:
+	var candidate := subnames
+	if candidate.is_empty() and full_path.contains(":"):
+		candidate = full_path.get_slice(":", full_path.get_slice_count(":") - 1)
+	if candidate.contains(":"):
+		candidate = candidate.get_slice(":", candidate.get_slice_count(":") - 1)
+	candidate = candidate.trim_prefix("mixamorig:")
+	candidate = candidate.trim_suffix("_Skele")
+	return candidate
 
 
 func _retarget_bone_name(source_name: String, target_skeleton: Skeleton3D) -> String:
