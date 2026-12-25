@@ -41,6 +41,15 @@ func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInst
 
 func _build_pitch() -> void:
 	_box(self, Vector3(34.0, 0.2, 22.0), Vector3(0.0, -0.12, 0.0), Color(0.10, 0.36, 0.16))
+	var pitch_body := StaticBody3D.new()
+	pitch_body.name = "PitchCollision"
+	var pitch_collision := CollisionShape3D.new()
+	var pitch_shape := BoxShape3D.new()
+	pitch_shape.size = Vector3(34.0, 0.2, 22.0)
+	pitch_collision.shape = pitch_shape
+	pitch_collision.position = Vector3(0.0, -0.12, 0.0)
+	pitch_body.add_child(pitch_collision)
+	add_child(pitch_body)
 	var white := Color(0.92, 0.95, 0.87)
 	var y := 0.006
 	_box(self, Vector3(30.0, 0.018, 0.075), Vector3(0, y, -9), white)
