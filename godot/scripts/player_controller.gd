@@ -51,9 +51,9 @@ func _physics_process(delta: float) -> void:
 	_update_movement_animation(moving)
 
 	if Input.is_action_just_pressed("kick"):
-		_kick(12.5, false)
+		_kick(14.0, false)
 	if Input.is_action_just_pressed("power_kick"):
-		_kick(22.0, true)
+		_kick(24.0, true)
 
 func _setup_mocap() -> void:
 	var visual := get_node_or_null("Visual") as Node3D
@@ -103,10 +103,14 @@ func _play_clip(clip_name: String) -> void:
 	animation_player.play(clip_name, 0.12)
 
 func _update_movement_animation(moving: bool) -> void:
+	if kick_cooldown > 0.0:
+		return
 	if moving and not dribble_animation.is_empty():
 		_play_clip(dribble_animation)
-	elif animation_player != null and not active_animation.is_empty():
-		animation_player.stop()
+	elif not dribble_animation.is_empty() and (not active_animation.is_empty() or animation_player.assigned_animation.is_empty()):
+		animation_player.play(dribble_animation)
+		animation_player.seek(0.0, true)
+		animation_player.pause()
 		active_animation = ""
 
 func _handle_ball_touch(moving: bool, running: bool) -> void:
@@ -133,12 +137,8 @@ func _handle_ball_touch(moving: bool, running: bool) -> void:
 		touch_cooldown = 0.055
 		return
 
-	var target := global_position + facing * desired_gap
-	var correction := Vector3(target.x - ball.global_position.x, 0.0, target.z - ball.global_position.z)
-	var correction_length := correction.length()
-	if correction_length > 0.10:
-		ball.sleeping = false
-		ball.linear_velocity = facing * (player_speed + 1.5)
+	ball.sleeping = false
+	ball.linear_velocity = facing * (player_speed + 1.5)
 
 	touch_cooldown = lerpf(0.24, 0.115, pace)
 
@@ -155,7 +155,7 @@ func _kick(power: float, is_power: bool) -> void:
 	kick_cooldown = 0.42 if is_power else 0.34
 	ball.sleeping = false
 	var aim := (facing + Vector3.UP * (0.10 if not is_power else 0.18)).normalized()
-	ball.linear_velocity = aim * (24.0 if is_power else 14.0)
+	ball.linear_velocity = aim * power
 	_play_clip(power_kick_animation if is_power else side_kick_animation)
 
 func _find_animation_player(node: Node) -> AnimationPlayer:
