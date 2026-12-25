@@ -20,7 +20,7 @@ function goal(z){let g=new THREE.Group(),mat=new THREE.MeshStandardMaterial({col
 // Rigged human footballer + skeletal locomotion clips (CC0 Quaternius assets).
 const player=new THREE.Group();player.rotation.y=Math.PI;scene.add(player);
 let mixer=null,playerReady=false,rigModel=null,touchAge=1,kickAge=1,touchFoot='r',kickFoot='r';
-const bones={},actions={},gaitBlend={Idle_Loop:1,Walk_Loop:0,Jog_Fwd_Loop:0,Sprint_Loop:0};
+const bones={},actions={},gaitBlend={Idle:1,Walk:0,Run:0};
 const rigLoader=new GLTFLoader();rigLoader.setMeshoptDecoder(MeshoptDecoder);
 async function loadRigAsset(path){
  const response=await fetch(path);if(!response.ok)throw new Error('HTTP '+response.status+' ao carregar '+path);
@@ -28,7 +28,9 @@ async function loadRigAsset(path){
  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
  return new Promise((resolve,reject)=>rigLoader.parse(bytes.buffer,'',resolve,reject));
 }
-Promise.all([loadRigAsset('./assets/player.glb.b64'),loadRigAsset('./assets/anims.glb.b64')]).then(([body,bank])=>{
+// Novo jogador humanoide: rig Mixamo de 65 ossos, GLB gratuito CC BY 4.0.
+const HUMAN_GLB='https://models.vinish.dev/animations/mannequin-man.glb';
+rigLoader.load(HUMAN_GLB,(body)=>{
  const model=body.scene;rigModel=model;model.updateMatrixWorld(true);
  const bounds=new THREE.Box3().setFromObject(model),height=Math.max(.01,bounds.max.y-bounds.min.y),scale=1.82/height;
  model.scale.setScalar(scale);model.position.y=-bounds.min.y*scale;
@@ -36,8 +38,15 @@ Promise.all([loadRigAsset('./assets/player.glb.b64'),loadRigAsset('./assets/anim
   if(o.isBone)bones[o.name]=o;
   if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}
  });
+ // Aliases para manter compatibilidade com a lógica de pés, cabeça e uniforme.
+ const alias={
+  Head:'mixamorigHead',neck_01:'mixamorigNeck',
+  spine_03:'mixamorigSpine2',spine_02:'mixamorigSpine1',spine_01:'mixamorigSpine',
+  foot_l:'mixamorigLeftFoot',calf_l:'mixamorigLeftLeg',thigh_l:'mixamorigLeftUpLeg',
+  foot_r:'mixamorigRightFoot',calf_r:'mixamorigRightLeg',thigh_r:'mixamorigRightUpLeg'
+ };
+ for(const [name,target] of Object.entries(alias))if(bones[target])bones[name]=bones[target];
  player.add(model);
- // Uniforme visual de teste preso ao esqueleto: camisa verde, calção, meiões, chuteiras e cabelo.
  const kitMat=(color,roughness=.82)=>new THREE.MeshStandardMaterial({color,roughness});
  const greenKit=kitMat(0x087a3b),shortsMat=kitMat(0x183b2b),sockMat=kitMat(0xe8eee8),bootMat=kitMat(0x171b1b,.58),hairMat=kitMat(0x302016);
  function attachKit(boneName,geometry,material,position,scaleVec,rotation){const bone=bones[boneName];if(!bone)return;const mesh=new THREE.Mesh(geometry,material);mesh.position.set(...position);mesh.scale.set(...scaleVec);if(rotation)mesh.rotation.set(...rotation);mesh.castShadow=true;mesh.receiveShadow=true;bone.add(mesh);}
@@ -47,12 +56,17 @@ Promise.all([loadRigAsset('./assets/player.glb.b64'),loadRigAsset('./assets/anim
  for(const side of ['l','r']){attachKit('calf_'+side,new THREE.CylinderGeometry(.075*unit,.085*unit,.34*unit,10),sockMat,[0,-.08*unit,0],[1,1,1]);attachKit('foot_'+side,new THREE.BoxGeometry(.27*unit,.105*unit,.14*unit),bootMat,[0,-.035*unit,-.035*unit],[1,1,1]);}
  attachKit('Head',new THREE.SphereGeometry(.115*unit,16,10,0,Math.PI*2,0,Math.PI*.55),hairMat,[0,.075*unit,0],[1.04,1,1.08]);
  mixer=new THREE.AnimationMixer(model);
- for(const name of Object.keys(gaitBlend)){
-  const clip=bank.animations.find(c=>c.name===name);
-  if(clip){const action=mixer.clipAction(clip);action.play();action.setEffectiveWeight(name==='Idle_Loop'?1:0);actions[name]=action;}
+ const clipNames={Idle:'Idle',Walk:'Walk',Run:'Run',Kick:'Kick',Crouch:'Crouch',Lunge:'Lunge',Backward:'Walk Backward',Cheer:'Cheering'};
+ for(const [key,clipName] of Object.entries(clipNames)){
+  const clip=body.animations.find(c=>c.name.toLowerCase()===clipName.toLowerCase());
+  if(clip){const action=mixer.clipAction(clip);actions[key]=action;if(['Idle','Walk','Run'].includes(key))action.play();else action.setLoop(THREE.LoopOnce,1);}
  }
- playerReady=true;status.textContent='Jogador carregado • treino pronto.';
-}).catch(err=>{console.error('Falha ao carregar jogador/animacoes:',err);status.textContent='Não foi possível carregar o jogador 3D: '+(err?.message||'erro desconhecido');});
+ if(actions.Idle)actions.Idle.setEffectiveWeight(1);
+ playerReady=true;status.textContent='Jogador humanoide carregado • 36 animações disponíveis.';
+},undefined,(err)=>{
+ console.error('Falha ao carregar jogador humanoide:',err);
+ status.textContent='Falha ao carregar o novo jogador 3D. Verifique a conexão.';
+});
 // A proper football surface: continuous UV texture with black pentagons and white panels
 function footballTexture(){const c=document.createElement('canvas');c.width=1024;c.height=512;const x=c.getContext('2d');x.fillStyle='#f7f7f2';x.fillRect(0,0,c.width,c.height);x.strokeStyle='#222';x.lineWidth=5;
 for(let row=-1;row<5;row++){for(let col=-1;col<9;col++){const cx=col*128+(row%2)*64,cy=row*112+48,r=43;x.beginPath();for(let k=0;k<5;k++){const ang=-Math.PI/2+k*Math.PI*2/5;const px=cx+Math.cos(ang)*r,py=cy+Math.sin(ang)*r;if(k===0)x.moveTo(px,py);else x.lineTo(px,py)}x.closePath();x.fillStyle='#17191b';x.fill();x.stroke()}}
@@ -64,15 +78,15 @@ const keys=new Set();addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','A
 let joyX=0,joyY=0,pointer=null,stick=document.querySelector('#stick'),knob=document.querySelector('#knob');function moveStick(e){let r=stick.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),max=r.width*.34,d=Math.hypot(dx,dy);if(d>max){dx*=max/d;dy*=max/d}joyX=dx/max;joyY=dy/max;knob.style.transform='translate('+dx+'px,'+dy+'px)'}stick.addEventListener('pointerdown',e=>{pointer=e.pointerId;stick.setPointerCapture(pointer);moveStick(e)});stick.addEventListener('pointermove',e=>{if(e.pointerId===pointer)moveStick(e)});function reset(){pointer=null;joyX=joyY=0;knob.style.transform='translate(0,0)'}stick.addEventListener('pointerup',reset);stick.addEventListener('pointercancel',reset);
 let velocity=new THREE.Vector3(),hasBall=true,kickLock=0,dir=new THREE.Vector3(0,0,-1),touchClock=.12,touchSide=1,moveAmount=0,previousMoving=false;
 const playerVelocity=new THREE.Vector3(),lastPlayerPosition=new THREE.Vector3();
-function kick(){if(kickLock>0)return;let d=Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z);if(d<2.5||hasBall){hasBall=false;kickLock=.35;kickAge=0;kickFoot=touchFoot;velocity.copy(dir.clone().normalize().multiplyScalar(7.2));velocity.y=1.0;status.textContent='CHUTE! Vá atrás da bola.'}else status.textContent='Aproxime-se da bola para dominar.'}
+function kick(){if(kickLock>0)return;if(actions.Kick){actions.Kick.reset();actions.Kick.setEffectiveWeight(1);actions.Kick.timeScale=1.05;actions.Kick.play();}let d=Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z);if(d<2.5||hasBall){hasBall=false;kickLock=.35;kickAge=0;kickFoot=touchFoot;velocity.copy(dir.clone().normalize().multiplyScalar(7.2));velocity.y=1.0;status.textContent='CHUTE! Vá atrás da bola.'}else status.textContent='Aproxime-se da bola para dominar.'}
 document.querySelector('#kick').addEventListener('pointerdown',e=>{e.preventDefault();kick()});let sprint=false,sprintBtn=document.querySelector('#sprint');sprintBtn.addEventListener('pointerdown',e=>{e.preventDefault();sprint=true});for(let ev of ['pointerup','pointercancel','pointerleave'])sprintBtn.addEventListener(ev,()=>sprint=false);
 const clock=new THREE.Clock(),move=new THREE.Vector3(),target=new THREE.Vector3();
 function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);kickLock=Math.max(0,kickLock-dt);let f=(keys.has('w')||keys.has('arrowup')?-1:0)+(keys.has('s')||keys.has('arrowdown')?1:0)+joyY,s=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+joyX;move.set(s,0,f);moveAmount=Math.min(1,move.length());let moving=moveAmount>.06;const fast=sprint||keys.has('shift'),walk=moving&&!fast&&moveAmount<.38,speed=fast?6.2:(moveAmount<.38?2.8:4.0);if(moving){move.normalize();dir.copy(move);player.position.addScaledVector(move,speed*dt);const desiredYaw=Math.atan2(-move.x,-move.z)+Math.PI;let yawDelta=Math.atan2(Math.sin(desiredYaw-player.rotation.y),Math.cos(desiredYaw-player.rotation.y));player.rotation.y+=yawDelta*Math.min(1,dt*10);}
 player.position.x=THREE.MathUtils.clamp(player.position.x,-24,24);player.position.z=THREE.MathUtils.clamp(player.position.z,-40,40);
 playerVelocity.subVectors(player.position,lastPlayerPosition).divideScalar(Math.max(dt,.001));lastPlayerPosition.copy(player.position);
 if(mixer&&playerReady){
- const jog=moving&&!fast&&!walk,targets={Idle_Loop:moving?0:1,Walk_Loop:walk?1:0,Jog_Fwd_Loop:jog?1:0,Sprint_Loop:moving&&fast?1:0};
- for(const name of Object.keys(gaitBlend)){gaitBlend[name]+=(targets[name]-gaitBlend[name])*(1-Math.exp(-dt*7));if(actions[name]){actions[name].setEffectiveWeight(gaitBlend[name]);actions[name].timeScale=name==='Jog_Fwd_Loop'?.96:(name==='Walk_Loop'?1.22:1);}}
+ const targets={Idle:moving?0:1,Walk:walk?1:0,Run:moving&&!walk?1:0};
+ for(const name of Object.keys(gaitBlend)){gaitBlend[name]+=(targets[name]-gaitBlend[name])*(1-Math.exp(-dt*7));if(actions[name]){actions[name].setEffectiveWeight(gaitBlend[name]);actions[name].timeScale=name==='Walk'?1.12:(fast?1.12:.92);}}
  mixer.update(dt);if(rigModel){const lean=moving?(fast?-.13:(walk?0:-.035)):0;rigModel.rotation.x+=(lean-rigModel.rotation.x)*(1-Math.exp(-dt*6));}
 }
 touchAge+=dt;kickAge+=dt;
