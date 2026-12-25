@@ -47,6 +47,8 @@ function setupPlayer(body,animationClips=body.animations){
  };
  for(const [name,candidates] of Object.entries(alias)){const target=candidates.find(n=>bones[n]);if(target)bones[name]=bones[target];}
  player.add(model);
+ // Alinha o modelo ao gramado UMA vez, em pose neutra. Nunca recalcula a altura pelo balanço dos pés a cada frame.
+ model.updateMatrixWorld(true);const neutralBounds=new THREE.Box3().setFromObject(model);if(Number.isFinite(neutralBounds.min.y))model.position.y-=neutralBounds.min.y;model.updateMatrixWorld(true);
  const kitMat=(color,roughness=.82)=>new THREE.MeshStandardMaterial({color,roughness});
  const greenKit=kitMat(0x087a3b),shortsMat=kitMat(0x183b2b),sockMat=kitMat(0xe8eee8),bootMat=kitMat(0x171b1b,.58),hairMat=kitMat(0x302016);
  function attachKit(boneName,geometry,material,position,scaleVec,rotation){const bone=bones[boneName];if(!bone)return;const mesh=new THREE.Mesh(geometry,material);mesh.position.set(...position);mesh.scale.set(...scaleVec);if(rotation)mesh.rotation.set(...rotation);mesh.castShadow=true;mesh.receiveShadow=true;bone.add(mesh);}
@@ -78,7 +80,10 @@ async function loadPlayer(){
   const base=await rigLoader.loadAsync(MOTION_BASE);
   const clips=[];
   for(const [name,url] of Object.entries(MOTION_FILES)){
-   try{const asset=url===MOTION_BASE?base:await rigLoader.loadAsync(url);if(asset.animations?.[0]){const clip=asset.animations[0].clone();clip.name=name;clips.push(clip);}}
+   try{const asset=url===MOTION_BASE?base:await rigLoader.loadAsync(url);if(asset.animations?.[0]){const clip=asset.animations[0].clone();clip.name=name;
+    // Remove deslocamento horizontal do osso raiz (root motion). O deslocamento no campo é controlado pela física do jogo.
+    for(const track of clip.tracks){if(/(root|hips|pelvis)/i.test(track.name)&&/\.position$/.test(track.name)){const v=track.values;for(let k=0;k<v.length;k+=3){v[k]=v[0];v[k+2]=v[2];}}}
+    clips.push(clip);}}
    catch(e){console.warn('Movimento 100STYLE indisponível:',name,e);}
   }
   if(!clips.some(c=>c.name==='Walk')||!clips.some(c=>c.name==='Run'))throw new Error('Não foi possível carregar os movimentos principais 100STYLE.');
@@ -104,19 +109,24 @@ const playerVelocity=new THREE.Vector3(),lastPlayerPosition=new THREE.Vector3(),
 function kick(){if(kickLock>0)return;let d=Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z);if(d<1.35){if(actions.Kick){actions.Kick.reset();actions.Kick.setEffectiveWeight(1);actions.Kick.timeScale=1.05;actions.Kick.play();}kickLock=.35;kickAge=0;kickFoot=touchFoot;velocity.addScaledVector(dir.clone().normalize(),7.2);const speed=Math.hypot(velocity.x,velocity.z);if(speed>12)velocity.multiplyScalar(12/speed);status.textContent='CHUTE! Vá atrás da bola.'}else status.textContent='Aproxime-se da bola para dominar.'}
 document.querySelector('#kick').addEventListener('pointerdown',e=>{e.preventDefault();kick()});let sprint=false,sprintBtn=document.querySelector('#sprint');sprintBtn.addEventListener('pointerdown',e=>{e.preventDefault();sprint=true});for(let ev of ['pointerup','pointercancel','pointerleave'])sprintBtn.addEventListener(ev,()=>sprint=false);
 const clock=new THREE.Clock(),move=new THREE.Vector3(),target=new THREE.Vector3();
-function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);kickLock=Math.max(0,kickLock-dt);let f=(keys.has('w')||keys.has('arrowup')?-1:0)+(keys.has('s')||keys.has('arrowdown')?1:0)+joyY,s=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+joyX;move.set(s,0,f);moveAmount=Math.min(1,move.length());let moving=moveAmount>.06;const fast=sprint||keys.has('shift'),walk=moving&&!fast&&moveAmount<.38,speed=fast?6.2:(moveAmount<.38?2.8:4.0);const desiredVelocity=moving?move.clone().normalize().multiplyScalar(speed*moveAmount):new THREE.Vector3();const response=moving? (fast?5.2:4.0):3.2;locomotionVelocity.lerp(desiredVelocity,1-Math.exp(-response*dt));if(locomotionVelocity.length()<.035)locomotionVelocity.set(0,0,0);const actualMoving=locomotionVelocity.length()>.08;if(actualMoving){const travel=locomotionVelocity.clone().normalize();dir.copy(travel);player.position.addScaledVector(locomotionVelocity,dt);}
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);kickLock=Math.max(0,kickLock-dt);let f=(keys.has('w')||keys.has('arrowup')?-1:0)+(keys.has('s')||keys.has('arrowdown')?1:0)+joyY,s=(keys.has('d')||keys.has('arrowright')?1:0)-(keys.has('a')||keys.has('arrowleft')?1:0)+joyX;move.set(s,0,f);moveAmount=Math.min(1,move.length());let moving=moveAmount>.06;const fast=sprint||keys.has('shift'),walk=moving&&!fast&&moveAmount<.38;
+ // Velocidades humanas em m/s: caminhada 1,5; corrida leve 2,4; sprint 4,0.
+ const speed=fast?4.0:(moveAmount<.38?1.5:2.4);
+ const desiredVelocity=moving?move.clone().normalize().multiplyScalar(speed*moveAmount):new THREE.Vector3();
+ const response=moving?(fast?3.8:3.2):4.8;
+ locomotionVelocity.lerp(desiredVelocity,1-Math.exp(-response*dt));
+ if(locomotionVelocity.length()<.025)locomotionVelocity.set(0,0,0);
+ const actualMoving=locomotionVelocity.length()>.055;if(actualMoving){const travel=locomotionVelocity.clone().normalize();dir.copy(travel);player.position.addScaledVector(locomotionVelocity,dt);}
 // O joystick controla apenas o deslocamento. O corpo mantém o peito voltado para a bola.
 const toBall=new THREE.Vector3(ball.position.x-player.position.x,0,ball.position.z-player.position.z);
-if(toBall.lengthSq()>.0001){const desiredYaw=Math.atan2(-toBall.x,-toBall.z)+Math.PI;let yawDelta=Math.atan2(Math.sin(desiredYaw-player.rotation.y),Math.cos(desiredYaw-player.rotation.y));player.rotation.y+=yawDelta*(1-Math.exp(-dt*8));}
+if(toBall.lengthSq()>.0001){const desiredYaw=Math.atan2(-toBall.x,-toBall.z)+Math.PI;let yawDelta=Math.atan2(Math.sin(desiredYaw-player.rotation.y),Math.cos(desiredYaw-player.rotation.y));const maxTurn=2.35*dt;player.rotation.y+=THREE.MathUtils.clamp(yawDelta,-maxTurn,maxTurn);}
 player.position.x=THREE.MathUtils.clamp(player.position.x,-24,24);player.position.z=THREE.MathUtils.clamp(player.position.z,-40,40);
 playerVelocity.subVectors(player.position,lastPlayerPosition).divideScalar(Math.max(dt,.001));lastPlayerPosition.copy(player.position);
 if(mixer&&playerReady){
  const gaitSpeed=locomotionVelocity.length();const targets={Idle:actualMoving?0:1,Walk:actualMoving&&!fast&&gaitSpeed<3.15?1:0,Run:actualMoving&&(fast||gaitSpeed>=3.15)?1:0};
- for(const name of Object.keys(gaitBlend)){gaitBlend[name]+=(targets[name]-gaitBlend[name])*(1-Math.exp(-dt*7));if(actions[name]){actions[name].setEffectiveWeight(gaitBlend[name]);actions[name].timeScale=name==='Walk'?1.12:(fast?1.12:.92);}}
+ for(const name of Object.keys(gaitBlend)){gaitBlend[name]+=(targets[name]-gaitBlend[name])*(1-Math.exp(-dt*7));if(actions[name]){actions[name].setEffectiveWeight(gaitBlend[name]);actions[name].timeScale=name==='Walk'?THREE.MathUtils.clamp(gaitSpeed/1.5,.72,1.12):(fast?THREE.MathUtils.clamp(gaitSpeed/3.8,.78,1.12):THREE.MathUtils.clamp(gaitSpeed/2.4,.72,1.08));}}
  mixer.update(dt);if(rigModel){
-  const lean=actualMoving?(fast?-.13:(walk?0:-.035)):0;rigModel.rotation.x+=(lean-rigModel.rotation.x)*(1-Math.exp(-dt*6));
-  // Corrige a translação vertical herdada dos clips: a parte inferior do modelo toca o plano y=0.
-  rigModel.updateMatrixWorld(true);const footBounds=new THREE.Box3().setFromObject(rigModel);if(Number.isFinite(footBounds.min.y))rigModel.position.y-=footBounds.min.y;rigModel.updateMatrixWorld(true);
+  const lean=actualMoving?(fast?-.07:(walk?0:-.018)):0;rigModel.rotation.x+=(lean-rigModel.rotation.x)*(1-Math.exp(-dt*4));
  }
 }
 touchAge+=dt;kickAge+=dt;
