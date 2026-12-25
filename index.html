@@ -16,7 +16,7 @@ const lines=new THREE.Group();scene.add(lines);const white=new THREE.MeshBasicMa
 let ring=new THREE.Mesh(new THREE.RingGeometry(6.8,6.98,80),white);ring.rotation.x=-Math.PI/2;ring.position.y=.026;lines.add(ring);for(let z of [-34,34]){line(0,z,22,.16);line(-11,z+Math.sign(z)*5.5,.16,11);line(11,z+Math.sign(z)*5.5,.16,11);line(0,z+Math.sign(z)*11,22,.16)}
 function goal(z){let g=new THREE.Group(),mat=new THREE.MeshStandardMaterial({color:0xf6f6ed});for(let x of [-3.8,3.8]){let p=new THREE.Mesh(new THREE.CylinderGeometry(.095,.095,2.6,12),mat);p.position.set(x,1.3,z);p.castShadow=true;g.add(p)}let bar=new THREE.Mesh(new THREE.CylinderGeometry(.095,.095,7.6,12),mat);bar.rotation.z=Math.PI/2;bar.position.set(0,2.6,z);g.add(bar);let net=new THREE.Mesh(new THREE.PlaneGeometry(7.5,2.5,12,6),new THREE.MeshBasicMaterial({color:0xe8eee8,wireframe:true,transparent:true,opacity:.32}));net.position.set(0,1.25,z+Math.sign(z)*1.1);g.add(net);scene.add(g)}goal(-43);goal(43);
 // Rigged human footballer + skeletal locomotion clips (CC0 Quaternius assets).
-const player=new THREE.Group();scene.add(player);
+const player=new THREE.Group();player.rotation.y=Math.PI;scene.add(player);
 let mixer=null,playerReady=false,touchAge=1,kickAge=1,touchFoot='r',kickFoot='r';
 const bones={},actions={},gaitBlend={Idle_Loop:1,Walk_Loop:0,Jog_Fwd_Loop:0,Sprint_Loop:0};
 const rigLoader=new GLTFLoader();rigLoader.setMeshoptDecoder(MeshoptDecoder);
