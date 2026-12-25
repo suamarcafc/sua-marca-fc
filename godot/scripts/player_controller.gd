@@ -157,8 +157,7 @@ func _kick(power: float, is_power: bool) -> void:
 	kick_cooldown = 0.42 if is_power else 0.34
 	ball.sleeping = false
 	var aim := (facing + Vector3.UP * (0.10 if not is_power else 0.18)).normalized()
-	ball.apply_central_impulse(aim * power)
-	ball.linear_velocity = ball.linear_velocity.limit_length(24.0)
+	ball.linear_velocity = aim * (24.0 if is_power else 14.0)
 	_play_clip(power_kick_animation if is_power else side_kick_animation)
 
 func _find_animation_player(node: Node) -> AnimationPlayer:
