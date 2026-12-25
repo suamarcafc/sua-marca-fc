@@ -53,12 +53,12 @@ function setupPlayer(body,animationClips=body.animations){
  });
  // Aliases para manter compatibilidade com a lógica de pés, cabeça e uniforme.
  const alias={
-  Head:['head','mixamorigHead'],neck_01:['neck_01','neck','mixamorigNeck'],
-  spine_03:['spine_03','mixamorigSpine2'],spine_02:['spine_02','mixamorigSpine1'],spine_01:['spine_01','mixamorigSpine'],
-  foot_l:['foot_l','LeftFoot','mixamorigLeftFoot'],calf_l:['calf_l','calf_l','mixamorigLeftLeg'],thigh_l:['thigh_l','thigh_l','mixamorigLeftUpLeg'],
-  foot_r:['foot_r','RightFoot','mixamorigRightFoot'],calf_r:['calf_r','calf_r','mixamorigRightLeg'],thigh_r:['thigh_r','thigh_r','mixamorigRightUpLeg'],
-  upperarm_l:['upperarm_l','LeftArm','mixamorig:LeftArm_Skele'],lowerarm_l:['lowerarm_l','LeftForeArm','mixamorig:LeftForeArm_Skele'],
-  upperarm_r:['upperarm_r','RightArm','mixamorig:RightArm_Skele'],lowerarm_r:['lowerarm_r','RightForeArm','mixamorig:RightForeArm_Skele']
+  Head:['mixamorig:Head_Skele','head','mixamorigHead'],neck_01:['mixamorig:Neck_Skele','neck_01','neck'],
+  spine_03:['mixamorig:Spine2_Skele','spine_03'],spine_02:['mixamorig:Spine1_Skele','spine_02'],spine_01:['mixamorig:Spine_Skele','spine_01'],
+  foot_l:['mixamorig:LeftFoot_Skele','foot_l','LeftFoot'],calf_l:['mixamorig:LeftLeg_Skele','calf_l'],thigh_l:['mixamorig:LeftUpLeg_Skele','thigh_l'],
+  foot_r:['mixamorig:RightFoot_Skele','foot_r','RightFoot'],calf_r:['mixamorig:RightLeg_Skele','calf_r'],thigh_r:['mixamorig:RightUpLeg_Skele','thigh_r'],
+  upperarm_l:['mixamorig:LeftArm_Skele','upperarm_l'],lowerarm_l:['mixamorig:LeftForeArm_Skele','lowerarm_l'],
+  upperarm_r:['mixamorig:RightArm_Skele','upperarm_r'],lowerarm_r:['mixamorig:RightForeArm_Skele','lowerarm_r']
  };
  for(const [name,candidates] of Object.entries(alias)){const target=candidates.find(n=>bones[n]);if(target)bones[name]=bones[target];}
  player.add(model);
