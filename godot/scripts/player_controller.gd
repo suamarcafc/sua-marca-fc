@@ -22,7 +22,7 @@ func _ready() -> void:
 			animation_player.root_node = NodePath("..")
 			visual.add_child(animation_player)
 		_play_motion(["idle", "standing", "breathing"])
-		_load_mocap_later.call_deferred()
+		call_deferred("_load_mocap_later")
 
 func _physics_process(delta: float) -> void:
 	kick_cooldown = maxf(0.0, kick_cooldown - delta)
