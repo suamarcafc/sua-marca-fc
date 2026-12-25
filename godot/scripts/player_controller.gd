@@ -16,7 +16,6 @@ var touch_cooldown := 0.0
 var facing := Vector3(0.0, 0.0, -1.0)
 
 var skeleton: Skeleton3D
-var skeleton_bones: Array[int] = []
 var left_hip_bones: Array[int] = []
 var right_hip_bones: Array[int] = []
 var left_knee_bones: Array[int] = []
@@ -37,6 +36,9 @@ var kick_is_power := false
 func _ready() -> void:
 	ball = get_node_or_null(ball_path) as RigidBody3D
 	rotation = Vector3(0.0, rotation.y, 0.0)
+	var visual := get_node_or_null("Visual") as Node3D
+	if visual != null:
+		visual.rotation_degrees.z = 180.0
 	_cache_skeleton()
 
 func _physics_process(delta: float) -> void:
@@ -87,6 +89,8 @@ func _cache_skeleton() -> void:
 
 	for bone_index in range(skeleton.get_bone_count()):
 		var bone_name := skeleton.get_bone_name(bone_index).to_lower().replace(" ", "")
+		if _is_center_or_root_bone(bone_name):
+			continue
 		var side := _bone_side(bone_name)
 
 		if _has_any(bone_name, ["upleg", "thigh", "hip"]) and not _has_any(bone_name, ["hipbone", "hips"]):
@@ -105,13 +109,12 @@ func _cache_skeleton() -> void:
 		if side == "right" and _has_any(bone_name, ["leg", "calf", "shin", "knee"]) and not _has_any(bone_name, ["upleg", "thigh"]):
 			kick_knee_bones.append(bone_index)
 
-		skeleton_bones.append(bone_index)
 
 	# Fallback para modelos cujos ossos não tenham nomes Left/Right.
 	if left_hip_bones.is_empty() and right_hip_bones.is_empty():
 		for i in range(skeleton.get_bone_count()):
 			var n := skeleton.get_bone_name(i).to_lower()
-			if _has_any(n, ["upleg", "thigh"]):
+			if not _is_center_or_root_bone(n) and _has_any(n, ["upleg", "thigh"]):
 				if left_hip_bones.is_empty():
 					left_hip_bones.append(i)
 				else:
@@ -124,12 +127,29 @@ func _cache_skeleton() -> void:
 	# Evita que o movimento de chute aplique rotação também no tronco.
 	for bone_index in spine_bones:
 		kick_bones.erase(bone_index)
+	_filter_center_bones(spine_bones)
+	_filter_center_bones(left_hip_bones)
+	_filter_center_bones(right_hip_bones)
+	_filter_center_bones(kick_bones)
 
 	print("SUA MARCA FC | Rig: left_hip=", left_hip_bones, " right_hip=", right_hip_bones, " left_knee=", left_knee_bones, " right_knee=", right_knee_bones)
 
 func _add_bone(target: Array[int], bone_index: int, side: String) -> void:
-	if side == "left" or side == "right":
+	if (side == "left" or side == "right") and not _is_center_or_root_bone(skeleton.get_bone_name(bone_index).to_lower()):
 		target.append(bone_index)
+
+func _is_center_or_root_bone(bone_name: String) -> bool:
+	var normalized := bone_name.to_lower().replace(".", "_").replace(":", "_").replace("/", "_").replace("-", "_")
+	var parts := normalized.split("_", false)
+	for part in parts:
+		if part == "pelvis" or part == "hips" or part == "root":
+			return true
+	return normalized == "pelvis" or normalized == "hips" or normalized == "root"
+
+func _filter_center_bones(indices: Array[int]) -> void:
+	for i in range(indices.size() - 1, -1, -1):
+		if _is_center_or_root_bone(skeleton.get_bone_name(indices[i]).to_lower()):
+			indices.remove_at(i)
 
 func _bone_side(bone_name: String) -> String:
 	# Reconhece "left/right" como prefixo/sufixo e marcadores laterais
@@ -182,8 +202,6 @@ func _apply_procedural_pose(delta: float, moving: bool, running: bool) -> void:
 	else:
 		gait_time += delta * 1.8
 
-	for bone_index in skeleton_bones:
-		skeleton.set_bone_pose_rotation(bone_index, Quaternion.IDENTITY)
 
 	var breath := sin(gait_time * 0.55) * 0.025
 	_rotate_bones(spine_bones, Vector3.FORWARD, breath)
