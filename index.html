@@ -79,7 +79,7 @@ function setupPlayer(body,animationClips=body.animations){
    base.stopFading();base.reset();base.setEffectiveWeight(gaitBlend[name]||0);base.fadeIn(.18);base.play();
   }
  });
- const clipNames={Idle:['Idle_Loop'],Walk:['Walk_Loop'],Run:['Jog_Fwd_Loop'],Sprint:['Sprint_Loop'],Crouch:['Crouch_Idle_Loop'],Cheer:['Dance_Loop']};
+ const clipNames={Idle:['Idle_Loop'],Walk:['Walk_Loop'],Run:['Sprint_Loop'],Sprint:['Jog_Fwd_Loop'],Crouch:['Crouch_Idle_Loop'],Cheer:['Dance_Loop']};
  for(const [key,clipName] of Object.entries(clipNames)){
   const candidates=Array.isArray(clipName)?clipName:[clipName];const clip=animationClips.find(c=>candidates.some(n=>c.name.toLowerCase()===n.toLowerCase()));
   if(clip){const action=mixer.clipAction(clip);actions[key]=action;if(['Idle','Walk','Run','Sprint'].includes(key))action.play();else action.setLoop(THREE.LoopOnce,1);}
