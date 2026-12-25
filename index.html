@@ -29,7 +29,6 @@ async function loadRigAsset(path){
  return new Promise((resolve,reject)=>rigLoader.parse(bytes.buffer,'',resolve,reject));
 }
 // Novo jogador humanoide: rig Mixamo de 65 ossos, GLB gratuito CC BY 4.0.
-const HUMAN_GLB='https://models.vinish.dev/animations/mannequin-man.glb';
 function setupPlayer(body,animationClips=body.animations){
  const model=body.scene;rigModel=model;model.traverse(o=>{if(o.name==='Body_LOD1'||o.name==='Body_LOD2')o.visible=false;});model.updateMatrixWorld(true);
  const bounds=new THREE.Box3().setFromObject(model),height=Math.max(.01,bounds.max.y-bounds.min.y),scale=1.82/height;
@@ -61,7 +60,7 @@ function setupPlayer(body,animationClips=body.animations){
  const clipNames={Idle:['Idle_Loop'],Walk:['Walk_Loop'],Run:['Jog_Fwd_Loop'],Sprint:['Sprint_Loop'],Crouch:['Crouch_Idle_Loop'],Cheer:['Dance_Loop']};
  for(const [key,clipName] of Object.entries(clipNames)){
   const candidates=Array.isArray(clipName)?clipName:[clipName];const clip=animationClips.find(c=>candidates.some(n=>c.name.toLowerCase()===n.toLowerCase()));
-  if(clip){const action=mixer.clipAction(clip);actions[key]=action;if(['Idle','Walk','Run'].includes(key))action.play();else action.setLoop(THREE.LoopOnce,1);}
+  if(clip){const action=mixer.clipAction(clip);actions[key]=action;if(['Idle','Walk','Run','Sprint'].includes(key))action.play();else action.setLoop(THREE.LoopOnce,1);}
  }
  if(actions.Idle)actions.Idle.setEffectiveWeight(1);
  playerReady=true;status.textContent='Jogador carregado.';
