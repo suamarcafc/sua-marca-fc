@@ -15,6 +15,7 @@ jobs:
         with:
           node-version: 22
       - name: Decode unsupported glTF extensions for Godot
+        if: ${{ hashFiles('godot/assets/player.glb') != '' }}
         run: |
           npm init -y
           npm install @gltf-transform/core@4.5.1 @gltf-transform/extensions@4.5.1 meshoptimizer sharp
