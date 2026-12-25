@@ -145,6 +145,9 @@ func _build_player() -> void:
 	player.set_script(PLAYER_SCRIPT)
 	player.set("ball_path", NodePath("../Ball"))
 	add_child(player)
+	# A bola não bloqueia nem empurra o corpo do atleta; só o campo colide com ela.
+	player.add_collision_exception_with(ball)
+	ball.add_collision_exception_with(player)
 
 func _build_camera() -> void:
 	camera = Camera3D.new()
