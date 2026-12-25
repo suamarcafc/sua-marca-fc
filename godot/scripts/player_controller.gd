@@ -8,11 +8,9 @@ var visual: Node3D
 var kick_cooldown := 0.0
 var dribble_timer := 0.0
 var skeleton: Skeleton3D
-var gait_time := 0.0
 var bone_ids := {}
 
 const ARM_REST_ANGLE := 1.50
-const MOCAP_RETARGETER_SCRIPT = preload("res://scripts/mocap_retargeter.gd")
 
 func _ready() -> void:
 	ball = get_node_or_null(ball_path) as RigidBody3D
@@ -21,8 +19,8 @@ func _ready() -> void:
 		skeleton = _find_skeleton(visual)
 		if skeleton:
 			_cache_bones()
-			_apply_idle_pose()
-		call_deferred("_load_mocap_later")
+			_set_bone_rotation("upperarm_l", Quaternion(Vector3.FORWARD, ARM_REST_ANGLE))
+			_set_bone_rotation("upperarm_r", Quaternion(Vector3.FORWARD, -ARM_REST_ANGLE))
 
 func _physics_process(delta: float) -> void:
 	kick_cooldown = maxf(0.0, kick_cooldown - delta)
@@ -47,7 +45,6 @@ func _physics_process(delta: float) -> void:
 		_kick(13.0)
 	if Input.is_action_just_pressed("power_kick"):
 		_kick(24.0)
-	_update_animation(delta, moving, running)
 
 func _handle_ball_control(direction: Vector3, moving: bool) -> void:
 	if ball == null or not moving or dribble_timer > 0.0:
@@ -55,19 +52,16 @@ func _handle_ball_control(direction: Vector3, moving: bool) -> void:
 	var offset := ball.global_position - global_position
 	var flat_offset := Vector2(offset.x, offset.z)
 	var flat_direction := Vector2(direction.x, direction.z).normalized()
-	var distance := flat_offset.length()
-	if distance > 2.15 or flat_offset.dot(flat_direction) < -0.45:
+	if flat_offset.length() > 2.25 or flat_offset.dot(flat_direction) < -0.35:
 		return
-	# Encosta na bola com o pé: impulso curto, sem prender a bola ao corpo.
-	if distance > 0.88:
-		var target := global_position + direction.normalized() * 1.12
-		var to_target := Vector3(target.x - ball.global_position.x, 0.0, target.z - ball.global_position.z)
-		if to_target.length() > 0.18:
-			var touch := to_target.normalized() * clampf(to_target.length() * 2.15, 1.0, 3.8)
-			ball.sleeping = false
-			ball.apply_central_impulse(touch)
-			ball.linear_velocity = ball.linear_velocity.limit_length(9.0)
-	dribble_timer = 0.16
+	var target := global_position + direction.normalized() * 1.08
+	var to_target := Vector3(target.x - ball.global_position.x, 0.0, target.z - ball.global_position.z)
+	if to_target.length() > 0.12:
+		ball.sleeping = false
+		var impulse := to_target.normalized() * clampf(to_target.length() * 2.6, 0.8, 4.2)
+		ball.apply_central_impulse(impulse)
+		ball.linear_velocity = ball.linear_velocity.limit_length(8.5)
+	dribble_timer = 0.13
 
 func _kick(power: float) -> void:
 	if kick_cooldown > 0.0 or ball == null:
@@ -84,47 +78,13 @@ func _kick(power: float) -> void:
 	ball.apply_central_impulse(aim * power)
 	ball.linear_velocity = ball.linear_velocity.limit_length(25.0)
 
-func _update_animation(delta: float, moving: bool, running: bool) -> void:
-	if skeleton == null:
-		return
-	gait_time += delta * (11.0 if running else 7.0)
-	_procedural_pose(moving, running)
-
-func _procedural_pose(moving: bool, running: bool) -> void:
-	var amount := 0.72 if running else 0.5
-	var swing := sin(gait_time) * amount if moving else 0.0
-	var knee_left := maxf(0.0, -swing) * 0.72
-	var knee_right := maxf(0.0, swing) * 0.72
-	# Este modelo usa nomes thigh_l/calf_l e upperarm_l, não nomes Mixamo.
-	_set_bone_rotation("thigh_l", Quaternion(Vector3.RIGHT, swing))
-	_set_bone_rotation("thigh_r", Quaternion(Vector3.RIGHT, -swing))
-	_set_bone_rotation("calf_l", Quaternion(Vector3.RIGHT, knee_left))
-	_set_bone_rotation("calf_r", Quaternion(Vector3.RIGHT, knee_right))
-	# Ombros em repouso ficam junto ao tronco; braços balançam ao correr.
-	_set_bone_rotation("upperarm_l", Quaternion(Vector3.FORWARD, ARM_REST_ANGLE - swing * 0.38))
-	_set_bone_rotation("upperarm_r", Quaternion(Vector3.FORWARD, -ARM_REST_ANGLE + swing * 0.38))
-	_set_bone_rotation("lowerarm_l", Quaternion(Vector3.FORWARD, 0.12))
-	_set_bone_rotation("lowerarm_r", Quaternion(Vector3.FORWARD, -0.12))
-
-func _apply_idle_pose() -> void:
-	_set_bone_rotation("thigh_l", Quaternion.IDENTITY)
-	_set_bone_rotation("thigh_r", Quaternion.IDENTITY)
-	_set_bone_rotation("calf_l", Quaternion.IDENTITY)
-	_set_bone_rotation("calf_r", Quaternion.IDENTITY)
-	_set_bone_rotation("upperarm_l", Quaternion(Vector3.FORWARD, ARM_REST_ANGLE))
-	_set_bone_rotation("upperarm_r", Quaternion(Vector3.FORWARD, -ARM_REST_ANGLE))
-	_set_bone_rotation("lowerarm_l", Quaternion(Vector3.FORWARD, 0.12))
-	_set_bone_rotation("lowerarm_r", Quaternion(Vector3.FORWARD, -0.12))
-
 func _cache_bones() -> void:
 	bone_ids.clear()
 	for i in range(skeleton.get_bone_count()):
 		bone_ids[skeleton.get_bone_name(i).to_lower()] = i
 
 func _set_bone_rotation(bone_name: String, rotation: Quaternion) -> void:
-	if skeleton == null:
-		return
-	if bone_ids.has(bone_name):
+	if skeleton != null and bone_ids.has(bone_name):
 		skeleton.set_bone_pose_rotation(int(bone_ids[bone_name]), rotation)
 
 func _find_skeleton(node: Node) -> Skeleton3D:
@@ -135,12 +95,3 @@ func _find_skeleton(node: Node) -> Skeleton3D:
 		if found:
 			return found
 	return null
-
-func _load_mocap_later() -> void:
-	# A pose procedural deste atleta usa o esqueleto real do GLB.
-	# Não importar clipes FBX incompatíveis nem sobrescrever a pose do modelo.
-	await get_tree().process_frame
-	if skeleton == null:
-		push_warning("SUA MARCA FC: esqueleto do jogador não encontrado.")
-		return
-	_apply_idle_pose()
