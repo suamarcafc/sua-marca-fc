@@ -1,6 +1,6 @@
 extends Node3D
 
-const PLAYER_MODEL: PackedScene = preload("res://assets/player.glb")
+const PLAYER_MODEL: PackedScene = preload("res://assets/player-godot.glb")
 const PLAYER_SCRIPT = preload("res://scripts/player_controller.gd")
 const BALL_SCRIPT = preload("res://scripts/football.gd")
 
