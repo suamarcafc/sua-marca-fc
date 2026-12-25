@@ -139,6 +139,13 @@ func install_on_player(visual: Node3D, target_player: AnimationPlayer) -> int:
 
 			print("Mocap ", file_name, " / ", animation_name, ": ", mapped_count, " ossos ligados ao jogador")
 			if mapped_count == 0:
+				var source_names: Array[String] = []
+				for bone_index in range(mini(source_skeleton.get_bone_count(), 12)):
+					source_names.append(source_skeleton.get_bone_name(bone_index))
+				var track_samples: Array[String] = []
+				for track_index in range(mini(source_clip.get_track_count(), 8)):
+					track_samples.append(String(source_clip.track_get_path(track_index)))
+				push_warning("Mocap diagnóstico | ossos FBX: " + str(source_names) + " | trilhas: " + str(track_samples))
 				continue
 
 			var safe_name := prefix + "_" + String(animation_name).to_lower().replace(" ", "_")
@@ -158,30 +165,46 @@ func install_on_player(visual: Node3D, target_player: AnimationPlayer) -> int:
 
 
 func _bone_name_from_track(track_path: NodePath, source_skeleton: Skeleton3D) -> String:
+	var candidates: Array[String] = []
 	var path_text := String(track_path)
 	var subnames := String(track_path.get_concatenated_subnames())
+	if not subnames.is_empty():
+		candidates.append(subnames)
+	if not path_text.is_empty():
+		candidates.append(path_text)
+	for part in path_text.split("/"):
+		candidates.append(part)
+	for part in subnames.split(":"):
+		candidates.append(part)
 
-	# Use the imported FBX skeleton itself as the source of truth. FBX importers
-	# may expose bone paths with or without the Mixamo namespace/prefix.
+	# Compara a trilha com os nomes reais do esqueleto importado.
 	for bone_index in range(source_skeleton.get_bone_count()):
-		var source_name := source_skeleton.get_bone_name(bone_index)
-		if subnames == source_name or subnames.ends_with(":" + source_name) or path_text.ends_with(":" + source_name):
-			return source_name
-		var normalized := source_name.trim_prefix("mixamorig:")
-		if subnames == normalized or subnames.ends_with(":" + normalized) or path_text.ends_with(":" + normalized):
-			return normalized
+		var actual_name := String(source_skeleton.get_bone_name(bone_index))
+		var actual_key := _canonical_bone_name(actual_name)
+		for candidate in candidates:
+			var tail := String(candidate).get_slice(":", String(candidate).get_slice_count(":") - 1)
+			tail = tail.get_slice("/", tail.get_slice_count("/") - 1)
+			if _canonical_bone_name(tail) == actual_key:
+				return actual_name
 
-	# Fallback for import variants whose track path carries the namespace
-	# while the Skeleton3D bone list omits it.
-	var candidate := subnames
-	if candidate.is_empty() and path_text.contains(":"):
-		candidate = path_text.get_slice(":", path_text.get_slice_count(":") - 1)
-	if candidate.contains(":"):
-		candidate = candidate.get_slice(":", candidate.get_slice_count(":") - 1)
-	candidate = candidate.trim_prefix("mixamorig:")
-	candidate = candidate.trim_suffix("_Skele")
-	return candidate
+	for candidate in candidates:
+		var value := String(candidate).strip_edges()
+		value = value.get_slice(":", value.get_slice_count(":") - 1)
+		value = value.get_slice("/", value.get_slice_count("/") - 1)
+		value = value.trim_prefix("mixamorig:")
+		value = value.trim_suffix("_Skele")
+		if BONE_MAP.has(value) or value == "Reference":
+			return value
+	return ""
 
+
+func _canonical_bone_name(value: String) -> String:
+	var name := value.strip_edges()
+	name = name.replace("mixamorig:", "")
+	name = name.replace("mixamorig_", "")
+	name = name.trim_suffix("_Skele")
+	name = name.trim_suffix("_skele")
+	return name.to_lower()
 
 func _extract_source_bone(subnames: String, full_path: String) -> String:
 	var candidate := subnames
