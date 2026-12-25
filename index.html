@@ -144,7 +144,7 @@ if(actualMoving){touchClock-=dt;if(touchClock<=0){
  const toBallFlat=new THREE.Vector3(ball.position.x-player.position.x,0,ball.position.z-player.position.z);
  const ballDistance=toBallFlat.length();
  // Janela ampla de contato: a bola pode estar ligeiramente ao lado do pé, não só num ponto exato.
- const forward=player.localToWorld(new THREE.Vector3(0,0,-1)).sub(player.position).setY(0).normalize();
+ const forward=player.localToWorld(new THREE.Vector3(0,0,1)).sub(player.position).setY(0).normalize();
   const lateralAxis=new THREE.Vector3(-forward.z,0,forward.x);
   const forwardGap=toBallFlat.dot(forward),sideGap=Math.abs(toBallFlat.dot(lateralAxis));
   // Contato de condução só acontece na zona à frente do jogador, junto à passada.
