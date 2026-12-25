@@ -1,0 +1,59 @@
+name: Repair Godot player GLB
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/repair-player-glb.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Decode unsupported glTF extensions for Godot
+        run: |
+          npm init -y
+          npm install @gltf-transform/core@4.5.1 @gltf-transform/extensions@4.5.1 meshoptimizer sharp
+          cat > repair.mjs <<'EOF'
+          import { NodeIO } from '@gltf-transform/core';
+          import { EXTMeshoptCompression, EXTTextureWebP } from '@gltf-transform/extensions';
+          import { MeshoptDecoder } from 'meshoptimizer';
+          import sharp from 'sharp';
+          import fs from 'node:fs/promises';
+
+          await MeshoptDecoder.ready;
+          const io = new NodeIO()
+            .registerExtensions([EXTMeshoptCompression, EXTTextureWebP])
+            .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+          const input = 'godot/assets/player.glb';
+          const output = 'godot/assets/player-godot.glb';
+          const doc = await io.read(input);
+          let converted = 0;
+          for (const texture of doc.getRoot().listTextures()) {
+            if (texture.getMimeType() === 'image/webp') {
+              const png = await sharp(Buffer.from(texture.getImage())).png().toBuffer();
+              texture.setImage(new Uint8Array(png)).setMimeType('image/png').setURI('');
+              converted++;
+            }
+          }
+          for (const extension of doc.getRoot().listExtensionsUsed()) {
+            if (['EXT_meshopt_compression', 'EXT_texture_webp'].includes(extension.extensionName)) {
+              extension.dispose();
+            }
+          }
+          await io.write(output, doc);
+          const check = await fs.readFile(output);
+          if (check.toString('ascii', 0, 4) !== 'glTF') throw new Error('Output is not a valid GLB');
+          console.log('Converted WebP textures:', converted, 'Output bytes:', check.length);
+          EOF
+          node repair.mjs
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add godot/assets/player-godot.glb
+          git commit -m "Add Godot-compatible player model"
+          git push
