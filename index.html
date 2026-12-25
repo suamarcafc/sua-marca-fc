@@ -56,7 +56,9 @@ function setupPlayer(body,animationClips=body.animations){
   Head:['head','mixamorigHead'],neck_01:['neck_01','neck','mixamorigNeck'],
   spine_03:['spine_03','mixamorigSpine2'],spine_02:['spine_02','mixamorigSpine1'],spine_01:['spine_01','mixamorigSpine'],
   foot_l:['foot_l','LeftFoot','mixamorigLeftFoot'],calf_l:['calf_l','calf_l','mixamorigLeftLeg'],thigh_l:['thigh_l','thigh_l','mixamorigLeftUpLeg'],
-  foot_r:['foot_r','RightFoot','mixamorigRightFoot'],calf_r:['calf_r','calf_r','mixamorigRightLeg'],thigh_r:['thigh_r','thigh_r','mixamorigRightUpLeg']
+  foot_r:['foot_r','RightFoot','mixamorigRightFoot'],calf_r:['calf_r','calf_r','mixamorigRightLeg'],thigh_r:['thigh_r','thigh_r','mixamorigRightUpLeg'],
+  upperarm_l:['upperarm_l','LeftArm','mixamorig:LeftArm_Skele'],lowerarm_l:['lowerarm_l','LeftForeArm','mixamorig:LeftForeArm_Skele'],
+  upperarm_r:['upperarm_r','RightArm','mixamorig:RightArm_Skele'],lowerarm_r:['lowerarm_r','RightForeArm','mixamorig:RightForeArm_Skele']
  };
  for(const [name,candidates] of Object.entries(alias)){const target=candidates.find(n=>bones[n]);if(target)bones[name]=bones[target];}
  player.add(model);
