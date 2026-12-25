@@ -23,6 +23,7 @@ function goal(z){let g=new THREE.Group(),mat=new THREE.MeshStandardMaterial({col
 const player=new THREE.Group();player.rotation.y=Math.PI;scene.add(player);
 let mixer=null,playerReady=false,rigModel=null,targetSkin=null,touchAge=1,kickAge=1,touchFoot='r',kickFoot='r';
 const bones={},actions={},gaitBlend={Idle:1,Walk:0,Run:0,Sprint:0};
+const gaitRestPose={};let gaitPhase=0;
 const rigLoader=new GLTFLoader();rigLoader.setMeshoptDecoder(MeshoptDecoder);
 const fbxLoader=new FBXLoader(),mocapCache=new Map(),mocapActions={};
 const mocapBoneMap={
@@ -85,6 +86,12 @@ function setupPlayer(body,animationClips=body.animations){
   if(clip){const action=mixer.clipAction(clip);actions[key]=action;if(['Idle','Walk','Run','Sprint'].includes(key))action.play();else action.setLoop(THREE.LoopOnce,1);}
  }
  if(actions.Idle)actions.Idle.setEffectiveWeight(1);
+ // Guarda a pose neutra do rig para a passada procedural; impede que os ciclos antigos
+ // de trote continuem comandando quadris, joelhos, pés e braços.
+ for(const name of ['thigh_l','calf_l','foot_l','thigh_r','calf_r','foot_r',
+                    'upperarm_l','lowerarm_l','upperarm_r','lowerarm_r']){
+  const bone=bones[name];if(bone)gaitRestPose[name]=bone.quaternion.clone();
+ }
  playerReady=true;status.textContent='Jogador carregado.';
 }
 
@@ -228,6 +235,27 @@ function animate(){
    }
   }
   mixer.update(dt);
+  // Passada própria, sincronizada à velocidade real do jogador. Ela substitui
+  // o balanço de pernas dos ciclos antigos que causava o trote/deslizamento.
+  if(rigModel){
+   const gaitKind=fast?'sprint':(gaitSpeed<1.8?'walk':'run');
+   const cadence=gaitKind==='walk'?7.0:(gaitKind==='run'?9.2:11.2);
+   const amplitude=gaitKind==='walk'?.34:(gaitKind==='run'?.53:.68);
+   gaitPhase=(gaitPhase+dt*cadence)% (Math.PI*2);
+   const swing=Math.sin(gaitPhase)*amplitude;
+   const leftKnee=Math.max(0,-Math.sin(gaitPhase))*(gaitKind==='walk'?.48:.92);
+   const rightKnee=Math.max(0,Math.sin(gaitPhase))*(gaitKind==='walk'?.48:.92);
+   const setGait=(name,x,y=0,z=0)=>{
+    const bone=bones[name],rest=gaitRestPose[name];if(!bone||!rest)return;
+    bone.quaternion.copy(rest).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x,y,z,'XYZ')));
+   };
+   setGait('thigh_l',swing);setGait('thigh_r',-swing);
+   setGait('calf_l',leftKnee);setGait('calf_r',rightKnee);
+   setGait('foot_l',-leftKnee*.28-swing*.16);setGait('foot_r',-rightKnee*.28+swing*.16);
+   setGait('upperarm_l',-swing*.58);setGait('upperarm_r',swing*.58);
+   setGait('lowerarm_l',-.12-Math.max(0,swing)*.18);
+   setGait('lowerarm_r',-.12-Math.max(0,-swing)*.18);
+  }
   if(rigModel){
    const lean=actualMoving?(fast?-.055:(walk?0:-.012)):0;
    rigModel.rotation.x+=(lean-rigModel.rotation.x)*(1-Math.exp(-dt*4));
