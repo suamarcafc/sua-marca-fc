@@ -78,11 +78,9 @@ async function loadPlayer(){
     // A direção global é controlada pelo personagem no campo. A rotação do osso raiz
     // não pode sobrepor essa orientação nem introduzir giros independentes.
     if(/(^|[|/])root\.quaternion$/i.test(track.name))return false;
-    // Retira root motion horizontal: a física desloca o jogador, a animação move os pés.
-    if(/(^|[|/])root\.position$/i.test(track.name)){
-     const values=track.values;
-     for(let k=0;k<values.length;k+=3){values[k]=values[0];values[k+2]=values[2];}
-    }
+    // Todo deslocamento global fica sob controle da locomoção do jogo.
+    // A animação movimenta pernas e tronco, nunca desloca ou inclina o root do personagem.
+    if(/(^|[|/])root\.position$/i.test(track.name))return false;
     return true;
    });
    return clip;
