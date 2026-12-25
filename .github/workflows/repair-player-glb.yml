@@ -45,7 +45,7 @@ jobs:
               extension.dispose();
             }
           }
-          await io.write(output, doc);
+          await io.write(input, doc); // Keep the source asset importable by Godot as well.\n          await io.write(output, doc);
           const check = await fs.readFile(output);
           if (check.toString('ascii', 0, 4) !== 'glTF') throw new Error('Output is not a valid GLB');
           console.log('Converted WebP textures:', converted, 'Output bytes:', check.length);
