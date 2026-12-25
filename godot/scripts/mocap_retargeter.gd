@@ -218,13 +218,15 @@ func _extract_source_bone(subnames: String, full_path: String) -> String:
 
 
 func _retarget_bone_name(source_name: String, target_skeleton: Skeleton3D) -> String:
-	var bone_name := source_name
-	if bone_name.begins_with("mixamorig:"):
-		bone_name = bone_name.trim_prefix("mixamorig:")
-	if bone_name.ends_with("_Skele"):
-		bone_name = bone_name.trim_suffix("_Skele")
-
-	var mapped: String = BONE_MAP.get(bone_name, "")
+	# O nome retornado pela leitura da trilha é o nome REAL importado no FBX.
+	# Ele pode vir como mixamorig:Hips_Skele, enquanto BONE_MAP usa Hips.
+	# Compara os nomes normalizados para não exigir igualdade literal.
+	var source_key := _canonical_bone_name(source_name)
+	var mapped := ""
+	for map_key in BONE_MAP.keys():
+		if _canonical_bone_name(String(map_key)) == source_key:
+			mapped = String(BONE_MAP[map_key])
+			break
 	if mapped.is_empty():
 		return ""
 	if target_skeleton.find_bone(mapped) < 0:
