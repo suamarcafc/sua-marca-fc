@@ -11,7 +11,7 @@ var skeleton: Skeleton3D
 var gait_time := 0.0
 var bone_ids := {}
 
-const ARM_REST_ANGLE := 1.12
+const ARM_REST_ANGLE := 1.50
 const MOCAP_RETARGETER_SCRIPT = preload("res://scripts/mocap_retargeter.gd")
 
 func _ready() -> void:
