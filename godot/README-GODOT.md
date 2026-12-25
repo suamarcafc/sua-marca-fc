@@ -22,8 +22,8 @@
 - F: chute forte.
 - No celular: setas direcionais, CORRER, CHUTE e FORTE na tela.
 
-## Importante sobre as animações FBX
-Os 21 arquivos estão dentro do projeto para importação automática pelo Godot. O jogador GLB está ligado à cena e o controlador procura animações que já estejam no AnimationPlayer do modelo. Os FBX de mocap ainda não foram retargeteados para o esqueleto do jogador: isso exige conferir os esqueletos e os nomes de trilhas no editor Godot. Portanto, não afirmamos que os 21 movimentos já estejam reproduzindo no personagem.
+## Integração dos 21 movimentos FBX
+Ao iniciar o jogador, `scripts/mocap_retargeter.gd` carrega os FBX de `assets/mocap/iclone`, encontra o AnimationPlayer e o Skeleton3D de cada arquivo e transfere as trilhas para o esqueleto do jogador por caminho/nome de osso. Os clipes compatíveis são registrados na biblioteca `mocap` e o controlador seleciona automaticamente dribles, corrida e chutes pelos nomes dos arquivos. A quantidade efetivamente ligada aparece no Output do Godot. Se algum FBX usar nomes ou hierarquia de ossos diferentes, ele será ignorado e listado como incompatível; nesse caso é necessário ajustar o mapeamento desse esqueleto.
 
 ## Exportação
 O projeto está configurado com Compatibility para facilitar testes em dispositivos modestos. A exportação Web depende de instalar os templates de exportação correspondentes no Godot e ainda precisa ser validada; este repositório não contém uma publicação Web testada.
