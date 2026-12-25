@@ -22,7 +22,7 @@ function goal(z){let g=new THREE.Group(),mat=new THREE.MeshStandardMaterial({col
 // Rigged human footballer + skeletal locomotion clips (CC0 Quaternius assets).
 const player=new THREE.Group();player.rotation.y=Math.PI;scene.add(player);
 let mixer=null,playerReady=false,rigModel=null,targetSkin=null,touchAge=1,kickAge=1,touchFoot='r',kickFoot='r';
-const bones={},actions={},gaitBlend={Idle:1,Walk:0,Run:0,Sprint:0};
+const bones={},actions={},gaitBlend={Idle:1,Walk:0,Run:0,Sprint:0};let activeMocapAction=null;
 const gaitRestPose={};let gaitPhase=0;
 const rigLoader=new GLTFLoader();rigLoader.setMeshoptDecoder(MeshoptDecoder);
 const fbxLoader=new FBXLoader(),mocapCache=new Map(),mocapActions={};
@@ -127,8 +127,9 @@ function playMocapAction(key,file){
    throw new Error('Animação FBX inválida ou sem movimento suficiente: '+file);
   }
   // Só interrompe a passada depois de carregar e validar uma animação utilizável.
-  for(const name of Object.keys(gaitBlend)){const base=actions[name];if(base)base.fadeOut(.12);}
+  for(const name of Object.keys(gaitBlend)){const base=actions[name];if(base){base.stopFading();base.fadeOut(.12);base.setEffectiveWeight(0);gaitBlend[name]=0;}}
   action.stopFading();action.reset();action.setEffectiveTimeScale(1);action.setEffectiveWeight(1);action.fadeIn(.12);action.play();
+  activeMocapAction=action;
   return action;
  });
 }
@@ -240,6 +241,7 @@ function animate(){
 
  if(mixer&&playerReady){
   const gaitSpeed=locomotionVelocity.length();
+  const mocapPlaying=activeMocapAction?.isRunning()===true;
   const targets={
    Idle:actualMoving?0:1,
    Walk:actualMoving&&!fast&&moveAmount<.38?1:0,
@@ -247,17 +249,19 @@ function animate(){
    Sprint:actualMoving&&fast?1:0
   };
   for(const name of Object.keys(gaitBlend)){
+   const base=actions[name];
+   if(mocapPlaying){if(base)base.setEffectiveWeight(0);gaitBlend[name]=0;continue;}
    gaitBlend[name]+=(targets[name]-gaitBlend[name])*(1-Math.exp(-dt*8));
-   const action=actions[name];
-   if(action){
-    action.setEffectiveWeight(gaitBlend[name]);
-    action.timeScale=name==='Walk'
+   if(base){
+    base.setEffectiveWeight(gaitBlend[name]);
+    base.timeScale=name==='Walk'
      ?THREE.MathUtils.clamp(gaitSpeed/1.5,.78,1.25)
      :name==='Sprint'
       ?THREE.MathUtils.clamp(gaitSpeed/4,.82,1.2)
       :THREE.MathUtils.clamp(gaitSpeed/2.4,.78,1.2);
    }
   }
+  if(!mocapPlaying&&activeMocapAction&&!activeMocapAction.isRunning())activeMocapAction=null;
   mixer.update(dt);
   if(rigModel){
    const lean=actualMoving?(fast?-.055:(walk?0:-.012)):0;
