@@ -36,7 +36,17 @@ Promise.all([loadRigAsset('./assets/player.glb.b64'),loadRigAsset('./assets/anim
   if(o.isBone)bones[o.name]=o;
   if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}
  });
- player.add(model);\n // Uniforme visual de teste preso ao esqueleto: camisa verde, calção, meiões, chuteiras e cabelo.\n const kitMat=(color,roughness=.82)=>new THREE.MeshStandardMaterial({color,roughness});\n const greenKit=kitMat(0x087a3b),shortsMat=kitMat(0x183b2b),sockMat=kitMat(0xe8eee8),bootMat=kitMat(0x171b1b,.58),hairMat=kitMat(0x302016);\n function attachKit(boneName,geometry,material,position,scaleVec,rotation){const bone=bones[boneName];if(!bone)return;const mesh=new THREE.Mesh(geometry,material);mesh.position.set(...position);mesh.scale.set(...scaleVec);if(rotation)mesh.rotation.set(...rotation);mesh.castShadow=true;mesh.receiveShadow=true;bone.add(mesh);}\n const unit=1/scale;\n attachKit('spine_02',new THREE.CapsuleGeometry(.19*unit,.34*unit,5,10),greenKit,[0,.015*unit,0],[1.08,1.12,.92]);\n attachKit('spine_01',new THREE.CapsuleGeometry(.17*unit,.18*unit,4,8),shortsMat,[0,-.035*unit,0],[1.18,.72,1.02]);\n for(const side of ['l','r']){attachKit('calf_'+side,new THREE.CylinderGeometry(.075*unit,.085*unit,.34*unit,10),sockMat,[0,-.08*unit,0],[1,1,1]);attachKit('foot_'+side,new THREE.BoxGeometry(.27*unit,.105*unit,.14*unit),bootMat,[0,-.035*unit,-.035*unit],[1,1,1]);}\n attachKit('Head',new THREE.SphereGeometry(.115*unit,16,10,0,Math.PI*2,0,Math.PI*.55),hairMat,[0,.075*unit,0],[1.04,1,1.08]);\n mixer=new THREE.AnimationMixer(model);
+ player.add(model);
+ // Uniforme visual de teste preso ao esqueleto: camisa verde, calção, meiões, chuteiras e cabelo.
+ const kitMat=(color,roughness=.82)=>new THREE.MeshStandardMaterial({color,roughness});
+ const greenKit=kitMat(0x087a3b),shortsMat=kitMat(0x183b2b),sockMat=kitMat(0xe8eee8),bootMat=kitMat(0x171b1b,.58),hairMat=kitMat(0x302016);
+ function attachKit(boneName,geometry,material,position,scaleVec,rotation){const bone=bones[boneName];if(!bone)return;const mesh=new THREE.Mesh(geometry,material);mesh.position.set(...position);mesh.scale.set(...scaleVec);if(rotation)mesh.rotation.set(...rotation);mesh.castShadow=true;mesh.receiveShadow=true;bone.add(mesh);}
+ const unit=1/scale;
+ attachKit('spine_02',new THREE.CapsuleGeometry(.19*unit,.34*unit,5,10),greenKit,[0,.015*unit,0],[1.08,1.12,.92]);
+ attachKit('spine_01',new THREE.CapsuleGeometry(.17*unit,.18*unit,4,8),shortsMat,[0,-.035*unit,0],[1.18,.72,1.02]);
+ for(const side of ['l','r']){attachKit('calf_'+side,new THREE.CylinderGeometry(.075*unit,.085*unit,.34*unit,10),sockMat,[0,-.08*unit,0],[1,1,1]);attachKit('foot_'+side,new THREE.BoxGeometry(.27*unit,.105*unit,.14*unit),bootMat,[0,-.035*unit,-.035*unit],[1,1,1]);}
+ attachKit('Head',new THREE.SphereGeometry(.115*unit,16,10,0,Math.PI*2,0,Math.PI*.55),hairMat,[0,.075*unit,0],[1.04,1,1.08]);
+ mixer=new THREE.AnimationMixer(model);
  for(const name of Object.keys(gaitBlend)){
   const clip=bank.animations.find(c=>c.name===name);
   if(clip){const action=mixer.clipAction(clip);action.play();action.setEffectiveWeight(name==='Idle_Loop'?1:0);actions[name]=action;}
