@@ -52,16 +52,20 @@ func _physics_process(delta: float) -> void:
 		_kick(16.0)
 
 func _handle_ball_control(direction: Vector3) -> void:
-	if ball == null or direction.length() < 0.05:
+	if ball == null:
 		return
 	var offset := ball.global_position - global_position
+	var distance := offset.length()
 	var forward := -global_transform.basis.z
-	var ahead := offset.dot(forward)
-	if offset.length() < 1.55 and ahead > -0.35 and ahead < 1.4:
-		var target := global_position + forward * 0.95 + direction.normalized() * 0.25
-		target.y = 0.22
-		var pull := (target - ball.global_position) * 8.0 - ball.linear_velocity * 1.2
-		ball.apply_central_force(Vector3(pull.x, 0.0, pull.z) * 2.0)
+	# Permite recuperar a bola mesmo parada ou quando ela escapa um pouco para o lado.
+	if distance > 2.2 or offset.dot(forward) < -0.85:
+		return
+	var travel := direction.normalized() if direction.length() > 0.05 else Vector3.ZERO
+	var lead := 0.88 if travel != Vector3.ZERO else 0.62
+	var target := global_position + forward * lead + travel * 0.18
+	target.y = 0.22
+	var pull := (target - ball.global_position) * 10.0 - ball.linear_velocity * 2.1
+	ball.apply_central_force(Vector3(pull.x, 0.0, pull.z) * 2.4)
 
 func _kick(power: float) -> void:
 	if kick_cooldown > 0.0 or ball == null:
