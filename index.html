@@ -144,14 +144,17 @@ if(actualMoving){touchClock-=dt;if(touchClock<=0){
  const toBallFlat=new THREE.Vector3(ball.position.x-player.position.x,0,ball.position.z-player.position.z);
  const ballDistance=toBallFlat.length();
  // Janela ampla de contato: a bola pode estar ligeiramente ao lado do pé, não só num ponto exato.
- if(ballDistance<1.02&&ball.position.y<.28){
+ const forward=player.localToWorld(new THREE.Vector3(0,0,-1)).sub(player.position).setY(0).normalize();
+  const lateralAxis=new THREE.Vector3(-forward.z,0,forward.x);
+  const forwardGap=toBallFlat.dot(forward),sideGap=Math.abs(toBallFlat.dot(lateralAxis));
+  // Contato de condução só acontece na zona à frente do jogador, junto à passada.
+  if(forwardGap>.12&&forwardGap<.78&&sideGap<.42&&ball.position.y<.28){
   const travel=locomotionVelocity.clone().normalize();
-  const ballDir=ballDistance>.001?toBallFlat.normalize():travel;
-  const pushDir=travel.clone().multiplyScalar(.72).addScaledVector(ballDir,.28).normalize();
-  const desiredSpeed=walk?1.05:(fast?2.45:1.65);
-  velocity.x=THREE.MathUtils.lerp(velocity.x,pushDir.x*desiredSpeed,.62);
-  velocity.z=THREE.MathUtils.lerp(velocity.z,pushDir.z*desiredSpeed,.62);
-  const maxRoll=fast?4.6:2.7,rollSpeed=Math.hypot(velocity.x,velocity.z);if(rollSpeed>maxRoll)velocity.multiplyScalar(maxRoll/rollSpeed);
+  const pushDir=travel.clone().multiplyScalar(.82).addScaledVector(forward,.18).normalize();
+  const desiredSpeed=walk?1.0:(fast?2.15:1.45);
+  velocity.x=THREE.MathUtils.lerp(velocity.x,pushDir.x*desiredSpeed,.72);
+  velocity.z=THREE.MathUtils.lerp(velocity.z,pushDir.z*desiredSpeed,.72);
+  const maxRoll=fast?3.1:2.0,rollSpeed=Math.hypot(velocity.x,velocity.z);if(rollSpeed>maxRoll)velocity.multiplyScalar(maxRoll/rollSpeed);
  }
  touchClock=fast?.28:(walk?.34:.31);
  }}else{touchClock=Math.min(touchClock,.12);}
@@ -162,6 +165,7 @@ const lateral=THREE.MathUtils.clamp(ballDx*.18+player.position.x*.06,-2.5,2.5);
 const camPos=new THREE.Vector3(player.position.x+lateral,6.8,player.position.z+12.5);
 const look=new THREE.Vector3(player.position.x,1.15,player.position.z-18);
 camera.position.lerp(camPos,1-Math.exp(-dt*5.5));camera.lookAt(look);camera.fov=THREE.MathUtils.lerp(camera.fov,58,1-Math.exp(-dt*3));camera.updateProjectionMatrix();
-// Cabeça acompanha a orientação natural do corpo; não rastreia a bola.renderer.render(scene,camera)}
+// Cabeça acompanha a orientação natural do corpo; não rastreia a bola.
+renderer.render(scene,camera)}
 camera.position.set(0,6.8,12.5);status.textContent='Carregando jogador 3D...';animate();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 </script></body></html>
