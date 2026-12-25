@@ -138,9 +138,7 @@ func _handle_ball_touch(moving: bool, running: bool) -> void:
 	var correction_length := correction.length()
 	if correction_length > 0.10:
 		ball.sleeping = false
-		var touch_strength := clampf(correction_length * (1.35 + pace * 1.15), 0.22, 1.65)
-		ball.apply_central_impulse(correction.normalized() * touch_strength)
-		ball.linear_velocity = ball.linear_velocity.limit_length(5.2 + pace * 2.0)
+		ball.linear_velocity = facing * (player_speed + 1.5)
 
 	touch_cooldown = lerpf(0.24, 0.115, pace)
 
