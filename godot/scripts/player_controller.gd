@@ -6,10 +6,15 @@ extends CharacterBody3D
 var ball: RigidBody3D
 var visual: Node3D
 var kick_cooldown := 0.0
+var animation_player: AnimationPlayer
+var active_animation := ""
 
 func _ready() -> void:
 	ball = get_node_or_null(ball_path) as RigidBody3D
 	visual = get_node_or_null("Visual")
+	if visual:
+		animation_player = _find_animation_player(visual)
+		_play_motion(["idle", "standing", "breathing"])
 
 func _physics_process(delta: float) -> void:
 	kick_cooldown = maxf(0.0, kick_cooldown - delta)
@@ -17,28 +22,69 @@ func _physics_process(delta: float) -> void:
 	var direction := Vector3(input.x, 0, input.y)
 	if direction.length() > 1.0:
 		direction = direction.normalized()
-	var target_speed := sprint_speed if Input.is_key_pressed(KEY_SHIFT) else speed
-	velocity.x = move_toward(velocity.x, direction.x * target_speed, 18.0 * delta)
-	velocity.z = move_toward(velocity.z, direction.z * target_speed, 18.0 * delta)
+	var running := Input.is_action_pressed("sprint") or Input.is_key_pressed(KEY_SHIFT)
+	var target_speed := sprint_speed if running else speed
+	velocity.x = move_toward(velocity.x, direction.x * target_speed, 20.0 * delta)
+	velocity.z = move_toward(velocity.z, direction.z * target_speed, 20.0 * delta)
 	if not is_on_floor():
-		velocity.y -= 20.0 * delta
+		velocity.y -= 22.0 * delta
 	else:
 		velocity.y = 0.0
 	if direction.length() > 0.05:
 		look_at(global_position + direction, Vector3.UP)
 	move_and_slide()
+	_handle_ball_control(direction, delta)
+	if direction.length() > 0.1:
+		_play_motion(["run", "jog", "walk"] if running else ["walk", "run", "jog"])
+	else:
+		_play_motion(["idle", "standing", "breathing"])
 	if Input.is_action_just_pressed("kick"):
 		_kick(8.0)
 	if Input.is_action_just_pressed("power_kick"):
-		_kick(14.0)
+		_kick(16.0)
+
+func _handle_ball_control(direction: Vector3, delta: float) -> void:
+	if ball == null or direction.length() < 0.05:
+		return
+	var offset := ball.global_position - global_position
+	var forward := -global_transform.basis.z
+	var ahead := offset.dot(forward)
+	if offset.length() < 1.55 and ahead > -0.35 and ahead < 1.4:
+		var target := global_position + forward * 0.95 + direction.normalized() * 0.25
+		target.y = 0.22
+		var pull := (target - ball.global_position) * 8.0 - ball.linear_velocity * 1.2
+		ball.apply_central_force(Vector3(pull.x, 0.0, pull.z) * 2.0)
 
 func _kick(power: float) -> void:
 	if kick_cooldown > 0.0 or ball == null:
 		return
 	var offset := ball.global_position - global_position
-	if offset.length() > 2.0:
-		return
-	kick_cooldown = 0.55
 	var forward := -global_transform.basis.z
-	var impulse_direction := (forward + Vector3.UP * 0.12).normalized()
+	if offset.length() > 2.15 or offset.dot(forward) < -0.35:
+		return
+	kick_cooldown = 0.48
+	var impulse_direction := (forward + Vector3.UP * 0.13).normalized()
 	ball.apply_central_impulse(impulse_direction * power)
+	if animation_player:
+		_play_motion(["kick", "shoot", "strike"])
+
+func _find_animation_player(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer:
+		return node as AnimationPlayer
+	for child in node.get_children():
+		var found := _find_animation_player(child)
+		if found:
+			return found
+	return null
+
+func _play_motion(candidates: Array) -> void:
+	if animation_player == null:
+		return
+	for animation_name in animation_player.get_animation_list():
+		var lowered := animation_name.to_lower()
+		for candidate in candidates:
+			if lowered.contains(candidate):
+				if active_animation != animation_name:
+					active_animation = animation_name
+					animation_player.play(animation_name, 0.18)
+				return
