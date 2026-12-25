@@ -70,6 +70,15 @@ function setupPlayer(body,animationClips=body.animations){
  for(const side of ['l','r']){attachKit('calf_'+side,new THREE.CylinderGeometry(.075*unit,.085*unit,.34*unit,10),sockMat,[0,-.08*unit,0],[1,1,1]);attachKit('foot_'+side,new THREE.BoxGeometry(.27*unit,.105*unit,.14*unit),bootMat,[0,-.035*unit,-.035*unit],[1,1,1]);}
  attachKit('Head',new THREE.SphereGeometry(.115*unit,16,10,0,Math.PI*2,0,Math.PI*.55),hairMat,[0,.075*unit,0],[1.04,1,1.08]);
  mixer=new THREE.AnimationMixer(model);
+ mixer.addEventListener('finished',event=>{
+  const finished=event.action;
+  if(Object.values(actions).includes(finished))return;
+  finished.fadeOut(.12);
+  for(const name of ['Idle','Walk','Run','Sprint']){
+   const base=actions[name];if(!base)continue;
+   base.stopFading();base.reset();base.setEffectiveWeight(gaitBlend[name]||0);base.fadeIn(.18);base.play();
+  }
+ });
  const clipNames={Idle:['Idle_Loop'],Walk:['Walk_Loop'],Run:['Jog_Fwd_Loop'],Sprint:['Sprint_Loop'],Crouch:['Crouch_Idle_Loop'],Cheer:['Dance_Loop']};
  for(const [key,clipName] of Object.entries(clipNames)){
   const candidates=Array.isArray(clipName)?clipName:[clipName];const clip=animationClips.find(c=>candidates.some(n=>c.name.toLowerCase()===n.toLowerCase()));
@@ -109,7 +118,7 @@ async function loadMocapAction(file,key){
 }
 function playMocapAction(key,file){
  loadMocapAction(file,key).then(action=>{
-  if(!playerReady)return;
+  if(!playerReady||action.isRunning())return;
   for(const name of Object.keys(gaitBlend)){const base=actions[name];if(base)base.fadeOut(.12);}
   action.reset();action.setEffectiveTimeScale(1);action.setEffectiveWeight(1);action.fadeIn(.12);action.play();
  }).catch(error=>{console.warn('Ação de futebol não carregada:',error.message)});
@@ -157,7 +166,7 @@ const keys=new Set();addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','A
 let joyX=0,joyY=0,pointer=null,stick=document.querySelector('#stick'),knob=document.querySelector('#knob');function moveStick(e){let r=stick.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),max=r.width*.34,d=Math.hypot(dx,dy);if(d>max){dx*=max/d;dy*=max/d}joyX=dx/max;joyY=dy/max;knob.style.transform='translate('+dx+'px,'+dy+'px)'}stick.addEventListener('pointerdown',e=>{pointer=e.pointerId;stick.setPointerCapture(pointer);moveStick(e)});stick.addEventListener('pointermove',e=>{if(e.pointerId===pointer)moveStick(e)});function reset(){pointer=null;joyX=joyY=0;knob.style.transform='translate(0,0)'}stick.addEventListener('pointerup',reset);stick.addEventListener('pointercancel',reset);
 let velocity=new THREE.Vector3(),kickLock=0,dir=new THREE.Vector3(0,0,-1),touchClock=.12,touchSide=1,moveAmount=0,previousMoving=false;
 const playerVelocity=new THREE.Vector3(),lastPlayerPosition=new THREE.Vector3(),locomotionVelocity=new THREE.Vector3();
-function kick(){if(kickLock>0)return;let d=Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z);if(d<1.35){playMocapAction('Chute_Lateral','08_Side_Foot_Kick_iclone.fbx');kickLock=.35;kickAge=0;kickFoot=touchFoot;velocity.addScaledVector(dir.clone().normalize(),7.2);const speed=Math.hypot(velocity.x,velocity.z);if(speed>12)velocity.multiplyScalar(12/speed);status.textContent='CHUTE! Vá atrás da bola.'}else status.textContent='Aproxime-se da bola para dominar.'}
+function kick(){if(kickLock>0)return;let d=Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z);if(d<1.35){const powerKick=sprint||keys.has('shift');playMocapAction(powerKick?'Chute_Potente':'Chute_Lateral',powerKick?'09_Power_Kick_iclone.fbx':'08_Side_Foot_Kick_iclone.fbx');kickLock=.35;kickAge=0;kickFoot=touchFoot;velocity.addScaledVector(dir.clone().normalize(),7.2);const speed=Math.hypot(velocity.x,velocity.z);if(speed>12)velocity.multiplyScalar(12/speed);status.textContent='CHUTE! Vá atrás da bola.'}else status.textContent='Aproxime-se da bola para dominar.'}
 document.querySelector('#kick').addEventListener('pointerdown',e=>{e.preventDefault();kick()});let sprint=false,sprintBtn=document.querySelector('#sprint');sprintBtn.addEventListener('pointerdown',e=>{e.preventDefault();sprint=true});for(let ev of ['pointerup','pointercancel','pointerleave'])sprintBtn.addEventListener(ev,()=>sprint=false);
 const clock=new THREE.Clock(),move=new THREE.Vector3(),forward=new THREE.Vector3(),desiredVelocity=new THREE.Vector3(),toBallFlat=new THREE.Vector3(),lateralAxis=new THREE.Vector3();
 function animate(){
