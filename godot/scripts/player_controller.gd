@@ -4,25 +4,40 @@ extends CharacterBody3D
 @export var sprint_speed := 8.2
 @export var ball_path: NodePath
 
-const RETARGETER_SCRIPT = preload("res://scripts/mocap_retargeter.gd")
 const NORMAL_TOUCH_GAP := 0.78
 const SPRINT_TOUCH_GAP := 1.18
 const MAX_CONTROL_DISTANCE := 1.72
+const NORMAL_KICK_DURATION := 0.42
+const POWER_KICK_DURATION := 0.58
 
 var ball: RigidBody3D
 var kick_cooldown := 0.0
 var touch_cooldown := 0.0
 var facing := Vector3(0.0, 0.0, -1.0)
-var animation_player: AnimationPlayer
-var dribble_animation := ""
-var side_kick_animation := ""
-var power_kick_animation := ""
-var active_animation := ""
+
+var skeleton: Skeleton3D
+var skeleton_bones: Array[int] = []
+var left_hip_bones: Array[int] = []
+var right_hip_bones: Array[int] = []
+var left_knee_bones: Array[int] = []
+var right_knee_bones: Array[int] = []
+var left_arm_bones: Array[int] = []
+var right_arm_bones: Array[int] = []
+var left_elbow_bones: Array[int] = []
+var right_elbow_bones: Array[int] = []
+var spine_bones: Array[int] = []
+var kick_bones: Array[int] = []
+var kick_knee_bones: Array[int] = []
+
+var gait_time := 0.0
+var kick_time := -1.0
+var kick_duration := NORMAL_KICK_DURATION
+var kick_is_power := false
 
 func _ready() -> void:
 	ball = get_node_or_null(ball_path) as RigidBody3D
-	rotation = Vector3.ZERO
-	_setup_mocap()
+	rotation = Vector3(0.0, rotation.y, 0.0)
+	_cache_skeleton()
 
 func _physics_process(delta: float) -> void:
 	kick_cooldown = maxf(0.0, kick_cooldown - delta)
@@ -45,78 +60,141 @@ func _physics_process(delta: float) -> void:
 		velocity.y = 0.0
 
 	if moving:
-		facing = Vector3(direction.x, 0.0, direction.z).normalized()
-		# Gira so na horizontal (nunca tomba o corpo)
+		facing = direction.normalized()
 		rotation.y = atan2(-facing.x, -facing.z)
-		rotation.x = 0.0
-		rotation.z = 0.0
+
+	# O corpo físico só pode inclinar/rotacionar no eixo vertical.
+	rotation.x = 0.0
+	rotation.z = 0.0
 
 	move_and_slide()
 	_handle_ball_touch(moving, running)
-	_update_movement_animation(moving)
+	_apply_procedural_pose(delta, moving, running)
 
 	if Input.is_action_just_pressed("kick"):
 		_kick(14.0, false)
 	if Input.is_action_just_pressed("power_kick"):
 		_kick(24.0, true)
 
-func _setup_mocap() -> void:
+func _cache_skeleton() -> void:
 	var visual := get_node_or_null("Visual") as Node3D
 	if visual == null:
 		return
-
-	visual.rotation = Vector3.ZERO
-	visual.position = Vector3.ZERO
-
-	animation_player = _find_animation_player(visual)
-	if animation_player == null:
-		animation_player = AnimationPlayer.new()
-		animation_player.name = "MocapAnimationPlayer"
-		animation_player.root_node = NodePath("..")
-		visual.add_child(animation_player)
-
-	var retargeter := RETARGETER_SCRIPT.new()
-	retargeter.name = "MocapRetargeter"
-	add_child(retargeter)
-	var loaded := retargeter.install_on_player(visual, animation_player)
-	if loaded <= 0:
-		push_warning("SUA MARCA FC: nenhuma animacao mocap pode ser aplicada ao esqueleto.")
+	skeleton = _find_skeleton(visual)
+	if skeleton == null:
+		push_warning("SUA MARCA FC: Skeleton3D não encontrado no modelo do jogador.")
 		return
 
-	dribble_animation = _find_clip("01_dribble_")
-	if dribble_animation.is_empty():
-		dribble_animation = _find_clip("02_dribble_")
-	side_kick_animation = _find_clip("08_side_foot_kick_")
-	power_kick_animation = _find_clip("09_power_kick_")
+	for bone_index in range(skeleton.get_bone_count()):
+		var bone_name := skeleton.get_bone_name(bone_index).to_lower().replace(" ", "").replace("-", "").replace("_", "")
+		var side := _bone_side(bone_name)
 
-func _find_clip(prefix: String) -> String:
-	if animation_player == null or not animation_player.has_animation_library("mocap"):
-		return ""
-	var library := animation_player.get_animation_library("mocap")
-	for clip_name in library.get_animation_list():
-		if String(clip_name).begins_with(prefix):
-			var full_name := "mocap/" + String(clip_name)
-			var clip := animation_player.get_animation(full_name)
-			if clip != null and prefix.find("dribble") >= 0:
-				clip.loop_mode = Animation.LOOP_LINEAR
-			return full_name
+		if _has_any(bone_name, ["upleg", "thigh", "hip"]) and not _has_any(bone_name, ["hipbone", "hips"]):
+			_add_bone(left_hip_bones if side == "left" else right_hip_bones, bone_index, side)
+		elif _has_any(bone_name, ["leg", "calf", "shin", "knee"]) and not _has_any(bone_name, ["upleg", "thigh"]):
+			_add_bone(left_knee_bones if side == "left" else right_knee_bones, bone_index, side)
+		elif _has_any(bone_name, ["upperarm", "shoulder", "arm"]) and not _has_any(bone_name, ["forearm", "lowerarm", "hand"]):
+			_add_bone(left_arm_bones if side == "left" else right_arm_bones, bone_index, side)
+		elif _has_any(bone_name, ["forearm", "lowerarm", "elbow"]):
+			_add_bone(left_elbow_bones if side == "left" else right_elbow_bones, bone_index, side)
+		elif _has_any(bone_name, ["spine", "chest", "torso", "neck"]):
+			spine_bones.append(bone_index)
+
+		if side == "right" and _has_any(bone_name, ["upleg", "thigh", "hip"]):
+			kick_bones.append(bone_index)
+		if side == "right" and _has_any(bone_name, ["leg", "calf", "shin", "knee"]) and not _has_any(bone_name, ["upleg", "thigh"]):
+			kick_knee_bones.append(bone_index)
+
+		skeleton_bones.append(bone_index)
+
+	# Fallback para modelos cujos ossos não tenham nomes Left/Right.
+	if left_hip_bones.is_empty() and right_hip_bones.is_empty():
+		for i in range(skeleton.get_bone_count()):
+			var n := skeleton.get_bone_name(i).to_lower()
+			if _has_any(n, ["upleg", "thigh"]):
+				if left_hip_bones.is_empty():
+					left_hip_bones.append(i)
+				else:
+					right_hip_bones.append(i)
+	if kick_bones.is_empty():
+		kick_bones = right_hip_bones.duplicate()
+	if kick_knee_bones.is_empty():
+		kick_knee_bones = right_knee_bones.duplicate()
+
+func _add_bone(target: Array[int], bone_index: int, side: String) -> void:
+	if side == "left" or side == "right":
+		target.append(bone_index)
+
+func _bone_side(bone_name: String) -> String:
+	if bone_name.contains("left") or bone_name.begins_with("l") or bone_name.contains(":l"):
+		return "left"
+	if bone_name.contains("right") or bone_name.begins_with("r") or bone_name.contains(":r"):
+		return "right"
 	return ""
 
-func _play_clip(clip_name: String) -> void:
-	if animation_player == null or clip_name.is_empty() or not animation_player.has_animation(clip_name):
-		return
-	if active_animation == clip_name and animation_player.is_playing():
-		return
-	active_animation = clip_name
-	animation_player.play(clip_name, 0.12)
+func _has_any(value: String, fragments: Array) -> bool:
+	for fragment in fragments:
+		if value.contains(String(fragment)):
+			return true
+	return false
 
-func _update_movement_animation(moving: bool) -> void:
-	if kick_cooldown > 0.0:
+func _find_skeleton(node: Node) -> Skeleton3D:
+	if node is Skeleton3D:
+		return node as Skeleton3D
+	for child in node.get_children():
+		var found := _find_skeleton(child)
+		if found != null:
+			return found
+	return null
+
+func _apply_procedural_pose(delta: float, moving: bool, running: bool) -> void:
+	if skeleton == null:
 		return
-	if moving and not dribble_animation.is_empty():
-		_play_clip(dribble_animation)
-	elif animation_player != null and animation_player.is_playing() and active_animation == dribble_animation:
-		animation_player.stop()
+
+	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	var moving_blend := clampf(horizontal_speed / maxf(speed, 0.01), 0.0, 1.0)
+	if moving:
+		gait_time += delta * (9.0 if running else 6.6)
+	else:
+		gait_time += delta * 1.8
+
+	for bone_index in skeleton_bones:
+		skeleton.set_bone_pose_rotation(bone_index, Quaternion.IDENTITY)
+
+	var breath := sin(gait_time * 0.55) * 0.025
+	_rotate_bones(spine_bones, Vector3.FORWARD, breath)
+
+	if moving:
+		var stride := sin(gait_time) * (0.62 if running else 0.42) * moving_blend
+		var knee_bend := maxf(0.0, sin(gait_time + PI * 0.5)) * (0.72 if running else 0.42) * moving_blend
+		_rotate_bones(left_hip_bones, Vector3.RIGHT, stride)
+		_rotate_bones(right_hip_bones, Vector3.RIGHT, -stride)
+		_rotate_bones(left_knee_bones, Vector3.RIGHT, knee_bend)
+		_rotate_bones(right_knee_bones, Vector3.RIGHT, maxf(0.0, -sin(gait_time + PI * 0.5)) * (0.72 if running else 0.42) * moving_blend)
+		_rotate_bones(left_arm_bones, Vector3.RIGHT, -stride * 0.72)
+		_rotate_bones(right_arm_bones, Vector3.RIGHT, stride * 0.72)
+		_rotate_bones(left_elbow_bones, Vector3.RIGHT, -0.18 * moving_blend)
+		_rotate_bones(right_elbow_bones, Vector3.RIGHT, -0.18 * moving_blend)
+
+	if kick_time >= 0.0:
+		kick_time += delta
+		var phase := clampf(kick_time / kick_duration, 0.0, 1.0)
+		var swing := sin(phase * PI)
+		var extension := sin(clampf((phase - 0.28) / 0.72, 0.0, 1.0) * PI)
+		var kick_strength := 1.15 if kick_is_power else 0.88
+		_rotate_bones(kick_bones, Vector3.RIGHT, -kick_strength * swing)
+		_rotate_bones(kick_knee_bones, Vector3.RIGHT, (1.0 if kick_is_power else 0.72) * extension)
+		_rotate_bones(left_arm_bones, Vector3.RIGHT, 0.35 * swing)
+		if phase >= 1.0:
+			kick_time = -1.0
+
+func _rotate_bones(indices: Array[int], axis: Vector3, angle: float) -> void:
+	if skeleton == null or is_zero_approx(angle):
+		return
+	var rotation_delta := Quaternion(axis.normalized(), angle)
+	for bone_index in indices:
+		var current := skeleton.get_bone_pose_rotation(bone_index)
+		skeleton.set_bone_pose_rotation(bone_index, current * rotation_delta)
 
 func _handle_ball_touch(moving: bool, running: bool) -> void:
 	if ball == null or not moving or touch_cooldown > 0.0:
@@ -154,17 +232,10 @@ func _kick(power: float, is_power: bool) -> void:
 	if flat_offset.length() > 1.85 or flat_offset.dot(forward_2d) < -0.25:
 		return
 
-	kick_cooldown = 0.42 if is_power else 0.34
+	kick_cooldown = 0.52 if is_power else 0.38
+	kick_duration = POWER_KICK_DURATION if is_power else NORMAL_KICK_DURATION
+	kick_time = 0.0
+	kick_is_power = is_power
 	ball.sleeping = false
 	var aim := (facing + Vector3.UP * (0.10 if not is_power else 0.18)).normalized()
 	ball.linear_velocity = aim * power
-	_play_clip(power_kick_animation if is_power else side_kick_animation)
-
-func _find_animation_player(node: Node) -> AnimationPlayer:
-	if node is AnimationPlayer:
-		return node as AnimationPlayer
-	for child in node.get_children():
-		var found := _find_animation_player(child)
-		if found != null:
-			return found
-	return null
