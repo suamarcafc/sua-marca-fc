@@ -21,7 +21,6 @@ function goal(z){let g=new THREE.Group(),mat=new THREE.MeshStandardMaterial({col
 const player=new THREE.Group();player.rotation.y=Math.PI;scene.add(player);
 let mixer=null,playerReady=false,rigModel=null,touchAge=1,kickAge=1,touchFoot='r',kickFoot='r';
 const bones={},actions={},gaitBlend={Idle:1,Walk:0,Run:0,Sprint:0};
-const footLocks={l:null,r:null};
 const rigLoader=new GLTFLoader();rigLoader.setMeshoptDecoder(MeshoptDecoder);
 async function loadRigAsset(path){
  const response=await fetch(path);if(!response.ok)throw new Error('HTTP '+response.status+' ao carregar '+path);
@@ -67,37 +66,6 @@ function setupPlayer(body,animationClips=body.animations){
  playerReady=true;status.textContent='Jogador carregado.';
 }
 
-// Foot planting: mantém o tornozelo no ponto de contato e corrige a cadeia de dois ossos
-// (coxa + canela) em espaço global para reduzir o efeito de patinação.
-function solveLegCCD(side,target){
- const upper=bones['thigh_'+side],lower=bones['calf_'+side],foot=bones['foot_'+side];
- if(!upper||!lower||!foot||!target)return;
- const eff=new THREE.Vector3(),jointPos=new THREE.Vector3(),toEff=new THREE.Vector3(),toTarget=new THREE.Vector3();
- for(const joint of [upper,lower]){
-  player.updateMatrixWorld(true);joint.updateWorldMatrix(true,false);foot.getWorldPosition(eff);joint.getWorldPosition(jointPos);
-  toEff.subVectors(eff,jointPos);toTarget.subVectors(target,jointPos);
-  if(toEff.lengthSq()<1e-7||toTarget.lengthSq()<1e-7)continue;
-  const worldDelta=new THREE.Quaternion().setFromUnitVectors(toEff.normalize(),toTarget.normalize());
-  const parentQ=new THREE.Quaternion();if(joint.parent)joint.parent.getWorldQuaternion(parentQ);
-  const invParent=parentQ.clone().invert();
-  const localDelta=invParent.multiply(worldDelta).multiply(parentQ);
-  joint.quaternion.premultiply(localDelta);
-  player.updateMatrixWorld(true);
- }
-}
-function updateFootPlanting(){
- for(const side of ['l','r']){
-  const foot=bones['foot_'+side],thigh=bones['thigh_'+side],calf=bones['calf_'+side];
-  if(!foot||!thigh||!calf)continue;
-  const p=new THREE.Vector3();foot.getWorldPosition(p);
-  if(!footLocks[side]&&p.y<.19){
-   footLocks[side]=new THREE.Vector3(p.x,.085,p.z);
-  }else if(footLocks[side]&&p.y>.34){
-   footLocks[side]=null;
-  }
-  if(footLocks[side])solveLegCCD(side,footLocks[side]);
- }
-}
 
 async function loadPlayer(){
  try{
@@ -203,7 +171,6 @@ function animate(){
    }
   }
   mixer.update(dt);
-  updateFootPlanting();
   if(rigModel){
    const lean=actualMoving?(fast?-.055:(walk?0:-.012)):0;
    rigModel.rotation.x+=(lean-rigModel.rotation.x)*(1-Math.exp(-dt*4));
