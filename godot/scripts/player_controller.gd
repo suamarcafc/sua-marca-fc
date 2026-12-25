@@ -86,7 +86,7 @@ func _cache_skeleton() -> void:
 		return
 
 	for bone_index in range(skeleton.get_bone_count()):
-		var bone_name := skeleton.get_bone_name(bone_index).to_lower().replace(" ", "").replace("-", "").replace("_", "")
+		var bone_name := skeleton.get_bone_name(bone_index).to_lower().replace(" ", "")
 		var side := _bone_side(bone_name)
 
 		if _has_any(bone_name, ["upleg", "thigh", "hip"]) and not _has_any(bone_name, ["hipbone", "hips"]):
@@ -121,14 +121,38 @@ func _cache_skeleton() -> void:
 	if kick_knee_bones.is_empty():
 		kick_knee_bones = right_knee_bones.duplicate()
 
+	# Evita que o movimento de chute aplique rotação também no tronco.
+	for bone_index in spine_bones:
+		kick_bones.erase(bone_index)
+
+	print("SUA MARCA FC | Rig: left_hip=", left_hip_bones, " right_hip=", right_hip_bones, " left_knee=", left_knee_bones, " right_knee=", right_knee_bones)
+
 func _add_bone(target: Array[int], bone_index: int, side: String) -> void:
 	if side == "left" or side == "right":
 		target.append(bone_index)
 
 func _bone_side(bone_name: String) -> String:
-	if bone_name.contains("left") or bone_name.begins_with("l") or bone_name.contains(":l"):
+	# Reconhece "left/right" como prefixo/sufixo e marcadores laterais
+	# delimitados; não confunde nomes como leg, shoulder ou root.
+	var left_side := (
+		bone_name.begins_with("left") or bone_name.ends_with("left")
+		or bone_name.contains("_left") or bone_name.contains(".left")
+		or bone_name.contains(":left") or bone_name.contains("/left")
+		or bone_name.begins_with("l_") or bone_name.begins_with("l.")
+		or bone_name.ends_with("_l") or bone_name.ends_with(".l")
+		or bone_name.contains(":l_") or bone_name.contains(":l.")
+	)
+	var right_side := (
+		bone_name.begins_with("right") or bone_name.ends_with("right")
+		or bone_name.contains("_right") or bone_name.contains(".right")
+		or bone_name.contains(":right") or bone_name.contains("/right")
+		or bone_name.begins_with("r_") or bone_name.begins_with("r.")
+		or bone_name.ends_with("_r") or bone_name.ends_with(".r")
+		or bone_name.contains(":r_") or bone_name.contains(":r.")
+	)
+	if left_side:
 		return "left"
-	if bone_name.contains("right") or bone_name.begins_with("r") or bone_name.contains(":r"):
+	if right_side:
 		return "right"
 	return ""
 
@@ -182,8 +206,10 @@ func _apply_procedural_pose(delta: float, moving: bool, running: bool) -> void:
 		var swing := sin(phase * PI)
 		var extension := sin(clampf((phase - 0.28) / 0.72, 0.0, 1.0) * PI)
 		var kick_strength := 1.15 if kick_is_power else 0.88
+		# Mesmo sinal do joelho direito durante a corrida.
+		var running_knee_sign := 1.0
 		_rotate_bones(kick_bones, Vector3.RIGHT, -kick_strength * swing)
-		_rotate_bones(kick_knee_bones, Vector3.RIGHT, (1.0 if kick_is_power else 0.72) * extension)
+		_rotate_bones(kick_knee_bones, Vector3.RIGHT, running_knee_sign * (1.0 if kick_is_power else 0.72) * extension)
 		_rotate_bones(left_arm_bones, Vector3.RIGHT, 0.35 * swing)
 		if phase >= 1.0:
 			kick_time = -1.0
