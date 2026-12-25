@@ -1,17 +1,84 @@
 extends Node
 class_name MocapRetargeter
 
-## Loads the supplied iClone FBX scenes and transfers their animation tracks
-## onto the player's imported skeleton by matching bone names.
+## Loads iClone FBX animations and retargets Mixamo bone names to the
+## player's game skeleton (root/pelvis/spine_01/upperarm_l, etc.).
 
 const MOTION_DIR := "res://assets/mocap/iclone"
 
 var loaded_count := 0
 var skipped: Array[String] = []
 
+const BONE_MAP := {
+	"Reference": "root",
+	"Hips": "pelvis",
+	"Spine": "spine_01",
+	"Spine1": "spine_02",
+	"Spine2": "spine_03",
+	"Neck": "neck_01",
+	"Head": "Head",
+	"LeftShoulder": "clavicle_l",
+	"LeftArm": "upperarm_l",
+	"LeftForeArm": "lowerarm_l",
+	"LeftHand": "hand_l",
+	"RightShoulder": "clavicle_r",
+	"RightArm": "upperarm_r",
+	"RightForeArm": "lowerarm_r",
+	"RightHand": "hand_r",
+	"LeftUpLeg": "thigh_l",
+	"LeftLeg": "calf_l",
+	"LeftFoot": "foot_l",
+	"LeftToeBase": "ball_l",
+	"RightUpLeg": "thigh_r",
+	"RightLeg": "calf_r",
+	"RightFoot": "foot_r",
+	"RightToeBase": "ball_r",
+	"LeftHandIndex1": "index_01_l",
+	"LeftHandIndex2": "index_02_l",
+	"LeftHandIndex3": "index_03_l",
+	"LeftHandIndex4": "index_04_leaf_l",
+	"LeftHandMiddle1": "middle_01_l",
+	"LeftHandMiddle2": "middle_02_l",
+	"LeftHandMiddle3": "middle_03_l",
+	"LeftHandMiddle4": "middle_04_leaf_l",
+	"LeftHandPinky1": "pinky_01_l",
+	"LeftHandPinky2": "pinky_02_l",
+	"LeftHandPinky3": "pinky_03_l",
+	"LeftHandPinky4": "pinky_04_leaf_l",
+	"LeftHandRing1": "ring_01_l",
+	"LeftHandRing2": "ring_02_l",
+	"LeftHandRing3": "ring_03_l",
+	"LeftHandRing4": "ring_04_leaf_l",
+	"LeftHandThumb1": "thumb_01_l",
+	"LeftHandThumb2": "thumb_02_l",
+	"LeftHandThumb3": "thumb_03_l",
+	"LeftHandThumb4": "thumb_04_leaf_l",
+	"RightHandIndex1": "index_01_r",
+	"RightHandIndex2": "index_02_r",
+	"RightHandIndex3": "index_03_r",
+	"RightHandIndex4": "index_04_leaf_r",
+	"RightHandMiddle1": "middle_01_r",
+	"RightHandMiddle2": "middle_02_r",
+	"RightHandMiddle3": "middle_03_r",
+	"RightHandMiddle4": "middle_04_leaf_r",
+	"RightHandPinky1": "pinky_01_r",
+	"RightHandPinky2": "pinky_02_r",
+	"RightHandPinky3": "pinky_03_r",
+	"RightHandPinky4": "pinky_04_leaf_r",
+	"RightHandRing1": "ring_01_r",
+	"RightHandRing2": "ring_02_r",
+	"RightHandRing3": "ring_03_r",
+	"RightHandRing4": "ring_04_leaf_r",
+	"RightHandThumb1": "thumb_01_r",
+	"RightHandThumb2": "thumb_02_r",
+	"RightHandThumb3": "thumb_03_r",
+	"RightHandThumb4": "thumb_04_leaf_r"
+}
+
 func install_on_player(visual: Node3D, target_player: AnimationPlayer) -> int:
 	if visual == null or target_player == null:
 		return 0
+
 	var target_skeleton := _find_skeleton(visual)
 	if target_skeleton == null:
 		push_warning("Mocap: no Skeleton3D found in player.glb")
@@ -32,6 +99,7 @@ func install_on_player(visual: Node3D, target_player: AnimationPlayer) -> int:
 		if source_scene == null:
 			skipped.append(file_name + ": import FBX failed")
 			continue
+
 		var source_instance := source_scene.instantiate()
 		var source_anim := _find_animation_player(source_instance)
 		var source_skeleton := _find_skeleton(source_instance)
@@ -45,33 +113,46 @@ func install_on_player(visual: Node3D, target_player: AnimationPlayer) -> int:
 			source_root = source_instance
 		var source_skeleton_path := source_root.get_path_to(source_skeleton)
 		var prefix := file_name.get_basename().to_lower().replace(" ", "_")
+
 		for animation_name in source_anim.get_animation_list():
 			var source_clip := source_anim.get_animation(animation_name)
 			if source_clip == null or source_clip.get_track_count() == 0:
 				continue
+
 			var clip := source_clip.duplicate(true) as Animation
-			var mapped_tracks := 0
-			for track_index in range(clip.get_track_count()):
+			var original_tracks := clip.get_track_count()
+			for track_index in range(original_tracks):
 				var old_path := clip.track_get_path(track_index)
 				var old_text := String(old_path)
 				var source_text := String(source_skeleton_path)
-				if old_text.begins_with(source_text):
-					var new_text := String(target_skeleton_path) + old_text.substr(source_text.length())
-					clip.track_set_path(track_index, NodePath(new_text))
-					mapped_tracks += 1
-			# remove faixas que não existem no boneco (rosto, ossos com outro nome)
-			var total := clip.get_track_count()
-			for i in range(total - 1, -1, -1):
+				if not old_text.begins_with(source_text):
+					continue
+
+				var suffix := old_text.substr(source_text.length())
+				if suffix.begins_with(":"):
+					var source_bone := suffix.substr(1)
+					var target_bone := _retarget_bone_name(source_bone, target_skeleton)
+					if not target_bone.is_empty():
+						clip.track_set_path(track_index, NodePath(String(target_skeleton_path) + ":" + target_bone))
+					else:
+						# Keep the original path; validation below removes unsupported bones.
+						clip.track_set_path(track_index, NodePath(String(target_skeleton_path) + suffix))
+				else:
+					clip.track_set_path(track_index, NodePath(String(target_skeleton_path) + suffix))
+
+			for i in range(clip.get_track_count() - 1, -1, -1):
 				if not _track_exists(target_root, clip.track_get_path(i)):
 					clip.remove_track(i)
-			mapped_tracks = clip.get_track_count()
-			print("Mocap ", file_name, ": ", mapped_tracks, " de ", total, " faixas servem no boneco")
-			if mapped_tracks == 0:
+
+			var usable_tracks := clip.get_track_count()
+			print("Mocap ", file_name, " / ", animation_name, ": ", usable_tracks, " de ", original_tracks, " faixas compatíveis")
+			if usable_tracks == 0:
 				continue
+
 			var safe_name := prefix + "_" + String(animation_name).to_lower().replace(" ", "_")
-			if library.has_animation(safe_name):
-				continue
-			library.add_animation(safe_name, clip)
+			if not library.has_animation(safe_name):
+				library.add_animation(safe_name, clip)
+
 		source_instance.free()
 
 	if library.get_animation_list().size() > 0:
@@ -79,7 +160,25 @@ func install_on_player(visual: Node3D, target_player: AnimationPlayer) -> int:
 			target_player.remove_animation_library("mocap")
 		target_player.add_animation_library("mocap", library)
 		loaded_count = library.get_animation_list().size()
+
+	print("Mocap: ", loaded_count, " animações carregadas; ", skipped.size(), " arquivos ignorados.")
 	return loaded_count
+
+
+func _retarget_bone_name(source_name: String, target_skeleton: Skeleton3D) -> String:
+	var bone_name := source_name
+	if bone_name.begins_with("mixamorig:"):
+		bone_name = bone_name.trim_prefix("mixamorig:")
+	if bone_name.ends_with("_Skele"):
+		bone_name = bone_name.trim_suffix("_Skele")
+
+	var mapped: String = BONE_MAP.get(bone_name, "")
+	if mapped.is_empty():
+		return ""
+	if target_skeleton.find_bone(mapped) < 0:
+		return ""
+	return mapped
+
 
 func _find_skeleton(node: Node) -> Skeleton3D:
 	if node is Skeleton3D:
@@ -90,6 +189,7 @@ func _find_skeleton(node: Node) -> Skeleton3D:
 			return found
 	return null
 
+
 func _find_animation_player(node: Node) -> AnimationPlayer:
 	if node is AnimationPlayer:
 		return node as AnimationPlayer
@@ -98,6 +198,7 @@ func _find_animation_player(node: Node) -> AnimationPlayer:
 		if found != null:
 			return found
 	return null
+
 
 func _track_exists(root: Node, path: NodePath) -> bool:
 	var node := root.get_node_or_null(NodePath(String(path.get_concatenated_names())))
