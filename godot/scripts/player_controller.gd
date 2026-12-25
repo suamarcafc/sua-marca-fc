@@ -84,17 +84,9 @@ func _kick(power: float) -> void:
 	var aim := (forward + Vector3.UP * (0.16 if power < 18.0 else 0.23)).normalized()
 	ball.apply_central_impulse(aim * power)
 	ball.linear_velocity = ball.linear_velocity.limit_length(25.0)
-	if animation_player:
-		_play_motion(["power_kick", "side_foot_kick", "penalty_kick", "kick", "shoot", "strike"])
 
 func _update_animation(delta: float, moving: bool, running: bool) -> void:
-	var has_animation := animation_player != null and animation_player.is_playing()
-	if moving:
-		_play_motion(["run", "jog", "walk", "dribble"] if running else ["dribble", "walk", "jog", "run"])
-	else:
-		_play_motion(["idle", "standing", "breathing"])
-	has_animation = animation_player != null and animation_player.is_playing()
-	if not has_animation and skeleton != null:
+	if skeleton != null:
 		gait_time += delta * (11.0 if running else 7.0)
 		_procedural_pose(moving, running)
 
