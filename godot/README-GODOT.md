@@ -1,23 +1,29 @@
-# SUA MARCA FC — projeto Godot
+# SUA MARCA FC — projeto Godot 4
 
-Projeto inicial em Godot 4, com renderizador Compatibility para priorizar celulares e navegadores.
+## Abrir para testar
+1. Baixe e instale Godot 4.3 ou superior.
+2. Extraia/clone o repositório e abra o **Project Manager**.
+3. Escolha **Importar** e selecione a pasta `godot` (o arquivo `project.godot` fica dentro dela).
+4. Aguarde o Godot importar o jogador GLB e os 21 FBX.
+5. Abra a cena principal e pressione **F6** (ou use Executar projeto/F5).
 
-## Abrir
-1. Baixe o Godot 4 no site oficial.
-2. No Project Manager, clique em Importar.
-3. Selecione a pasta `godot` deste repositório e abra `project.godot`.
-4. Aguarde a importação automática do modelo e dos FBX.
+## O que já está preparado nesta pasta
+- Projeto Godot 4 com renderizador Compatibility.
+- Modelo 3D do jogador em `assets/player.glb`.
+- Os 21 FBX originais em `assets/mocap/iclone/`, preservados com os nomes enviados.
+- Campo 3D com linhas, círculo central, áreas e traves.
+- Jogador controlável, bola com física, condução próxima e dois tipos de chute.
+- Controles de toque na tela para celular e teclado para computador.
 
-## Conteúdo incluído nesta pasta
-- `assets/player.glb`: modelo do jogador convertido do GLB original.
-- `assets/mocap/iclone/`: os 21 arquivos FBX de movimentos enviados.
-- `scenes/main.tscn` e scripts iniciais de campo, jogador e bola.
+## Controles
+- WASD/setas: movimentar.
+- Shift: correr.
+- Espaço: chute normal.
+- F: chute forte.
+- No celular: setas direcionais, CORRER, CHUTE e FORTE na tela.
 
-## Controles de teclado
-- WASD ou setas: movimentar
-- Shift: correr
-- Espaço: chute
-- F: chute potente
+## Importante sobre as animações FBX
+Os 21 arquivos estão dentro do projeto para importação automática pelo Godot. O jogador GLB está ligado à cena e o controlador procura animações que já estejam no AnimationPlayer do modelo. Os FBX de mocap ainda não foram retargeteados para o esqueleto do jogador: isso exige conferir os esqueletos e os nomes de trilhas no editor Godot. Portanto, não afirmamos que os 21 movimentos já estejam reproduzindo no personagem.
 
-## Estado real
-Esta é a base inicial para abrir e desenvolver no Godot. Os arquivos FBX estão copiados para dentro do projeto, mas ainda precisam ser importados e inspecionados pelo editor; a associação dos esqueletos e a reprodução dos 21 movimentos ainda não foram validadas. O controle inicial usa uma representação visual do modelo e física básica da bola. Exportação Web e teste em celular ainda precisam ser feitos no Godot.
+## Exportação
+O projeto está configurado com Compatibility para facilitar testes em dispositivos modestos. A exportação Web depende de instalar os templates de exportação correspondentes no Godot e ainda precisa ser validada; este repositório não contém uma publicação Web testada.
