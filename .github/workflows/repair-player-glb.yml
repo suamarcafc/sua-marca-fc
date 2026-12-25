@@ -7,6 +7,7 @@ permissions:
   contents: write
 jobs:
   repair:
+    if: "!contains(github.event.head_commit.message, 'Add Godot-compatible player model')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -50,8 +51,12 @@ jobs:
           console.log('Converted WebP textures:', converted, 'Output bytes:', check.length);
           EOF
           node repair.mjs
+          sed -i 's#res://assets/player.glb#res://assets/player-godot.glb#g' godot/scripts/main.gd
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add godot/assets/player-godot.glb
-          git commit -m "Add Godot-compatible player model"
-          git push
+          git add -f godot/assets/player-godot.glb
+          git add godot/scripts/main.gd
+          if ! git diff --cached --quiet; then
+            git commit -m "Add Godot-compatible player model"
+            git push
+          fi
