@@ -105,7 +105,24 @@ func _build_ball() -> void:
 	sphere.radius = 0.22
 	sphere.height = 0.44
 	visual.mesh = sphere
-	visual.material_override = _material(Color(0.96, 0.96, 0.91), 0.55)
+	var ball_shader := Shader.new()
+	ball_shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+void fragment() {
+	vec2 tile = UV * vec2(10.0, 6.0);
+	float panel = mod(floor(tile.x) + floor(tile.y), 2.0);
+	vec2 edge_uv = fract(tile);
+	float seam = step(0.035, min(min(edge_uv.x, 1.0 - edge_uv.x), min(edge_uv.y, 1.0 - edge_uv.y)));
+	float white_panel = max(panel, 1.0 - seam);
+	ALBEDO = mix(vec3(0.025, 0.03, 0.035), vec3(0.96, 0.96, 0.91), white_panel);
+	ROUGHNESS = 0.88;
+	METALLIC = 0.0;
+}
+"""
+	var ball_material := ShaderMaterial.new()
+	ball_material.shader = ball_shader
+	visual.material_override = ball_material
 	ball.add_child(visual)
 	ball.set_script(BALL_SCRIPT)
 	add_child(ball)
