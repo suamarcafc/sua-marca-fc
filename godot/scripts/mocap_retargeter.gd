@@ -129,6 +129,10 @@ func install_on_player(visual: Node3D, target_player: AnimationPlayer) -> int:
 				var target_bone := _retarget_bone_name(source_bone, target_skeleton)
 
 				if not target_bone.is_empty():
+					var source_bone_index := source_skeleton.find_bone(source_bone)
+					var target_bone_index := target_skeleton.find_bone(target_bone)
+					if source_bone_index >= 0 and target_bone_index >= 0:
+						_retarget_track_rest_pose(clip, track_index, source_skeleton, source_bone_index, target_skeleton, target_bone_index)
 					clip.track_set_path(track_index, NodePath(String(target_skeleton_path) + ":" + target_bone))
 					mapped_count += 1
 				elif old_text.begins_with(String(source_skeleton_path)):
@@ -162,6 +166,36 @@ func install_on_player(visual: Node3D, target_player: AnimationPlayer) -> int:
 
 	print("Mocap: ", loaded_count, " animações; ", skipped.size(), " FBX ignorados.")
 	return loaded_count
+
+
+## Converte a orientação da animação do referencial de repouso do FBX
+## para o referencial de repouso do osso correspondente no jogador.
+func _retarget_track_rest_pose(
+	clip: Animation,
+	track_index: int,
+	source_skeleton: Skeleton3D,
+	source_bone_index: int,
+	target_skeleton: Skeleton3D,
+	target_bone_index: int
+) -> void:
+	if clip.track_get_type(track_index) != Animation.TYPE_ROTATION_3D:
+		return
+
+	var source_rest := source_skeleton.get_bone_global_rest(source_bone_index)
+	var target_rest := target_skeleton.get_bone_global_rest(target_bone_index)
+	var source_rest_rotation := source_rest.basis.get_rotation_quaternion().normalized()
+	var target_rest_rotation := target_rest.basis.get_rotation_quaternion().normalized()
+
+	# Mapeia os eixos locais do osso fonte para os eixos locais do osso alvo.
+	var axis_conversion := (target_rest_rotation.inverse() * source_rest_rotation).normalized()
+	var inverse_conversion := axis_conversion.inverse()
+
+	for key_index in range(clip.track_get_key_count(track_index)):
+		var key_value: Variant = clip.track_get_key_value(track_index, key_index)
+		if key_value is Quaternion:
+			var source_rotation: Quaternion = key_value.normalized()
+			var target_rotation := (axis_conversion * source_rotation * inverse_conversion).normalized()
+			clip.track_set_key_value(track_index, key_index, target_rotation)
 
 
 func _bone_name_from_track(track_path: NodePath, source_skeleton: Skeleton3D) -> String:
