@@ -16,6 +16,7 @@ var touch_cooldown := 0.0
 var facing := Vector3(0.0, 0.0, -1.0)
 
 var skeleton: Skeleton3D
+var base_bone_rotations: Dictionary = {}
 var left_hip_bones: Array[int] = []
 var right_hip_bones: Array[int] = []
 var left_knee_bones: Array[int] = []
@@ -38,7 +39,7 @@ func _ready() -> void:
 	rotation = Vector3(0.0, rotation.y, 0.0)
 	var visual := get_node_or_null("Visual") as Node3D
 	if visual != null:
-		visual.rotation_degrees.z = 180.0
+		visual.rotation = Vector3.ZERO
 	_cache_skeleton()
 
 func _physics_process(delta: float) -> void:
@@ -132,6 +133,11 @@ func _cache_skeleton() -> void:
 	_filter_center_bones(right_hip_bones)
 	_filter_center_bones(kick_bones)
 
+	# Guarda a pose original de cada osso.
+	base_bone_rotations.clear()
+	for bone_index in range(skeleton.get_bone_count()):
+		base_bone_rotations[bone_index] = skeleton.get_bone_pose_rotation(bone_index)
+
 	print("SUA MARCA FC | Rig: left_hip=", left_hip_bones, " right_hip=", right_hip_bones, " left_knee=", left_knee_bones, " right_knee=", right_knee_bones)
 
 func _add_bone(target: Array[int], bone_index: int, side: String) -> void:
@@ -195,6 +201,8 @@ func _apply_procedural_pose(delta: float, moving: bool, running: bool) -> void:
 	if skeleton == null:
 		return
 
+	_restore_procedural_bones()
+
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
 	var moving_blend := clampf(horizontal_speed / maxf(speed, 0.01), 0.0, 1.0)
 	if moving:
@@ -232,13 +240,24 @@ func _apply_procedural_pose(delta: float, moving: bool, running: bool) -> void:
 		if phase >= 1.0:
 			kick_time = -1.0
 
+func _restore_procedural_bones() -> void:
+	if skeleton == null or base_bone_rotations.is_empty():
+		return
+	var controlled_bones: Dictionary = {}
+	for group in [spine_bones, left_hip_bones, right_hip_bones, left_knee_bones, right_knee_bones, left_arm_bones, right_arm_bones, left_elbow_bones, right_elbow_bones, kick_bones, kick_knee_bones]:
+		for bone_index in group:
+			controlled_bones[bone_index] = true
+	for bone_index in controlled_bones:
+		if base_bone_rotations.has(bone_index):
+			skeleton.set_bone_pose_rotation(bone_index, base_bone_rotations[bone_index])
+
 func _rotate_bones(indices: Array[int], axis: Vector3, angle: float) -> void:
 	if skeleton == null or is_zero_approx(angle):
 		return
 	var rotation_delta := Quaternion(axis.normalized(), angle)
 	for bone_index in indices:
-		var current := skeleton.get_bone_pose_rotation(bone_index)
-		skeleton.set_bone_pose_rotation(bone_index, current * rotation_delta)
+		var base_rot: Quaternion = base_bone_rotations.get(bone_index, Quaternion.IDENTITY)
+		skeleton.set_bone_pose_rotation(bone_index, base_rot * rotation_delta)
 
 func _handle_ball_touch(moving: bool, running: bool) -> void:
 	if ball == null or not moving or touch_cooldown > 0.0:
