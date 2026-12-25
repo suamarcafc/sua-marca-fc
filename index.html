@@ -86,7 +86,7 @@ playerVelocity.subVectors(player.position,lastPlayerPosition).divideScalar(Math.
 if(mixer&&playerReady){
  const gaitSpeed=locomotionVelocity.length();const targets={Idle:actualMoving?0:1,Walk:actualMoving&&!fast&&gaitSpeed<3.15?1:0,Run:actualMoving&&(fast||gaitSpeed>=3.15)?1:0};
  for(const name of Object.keys(gaitBlend)){gaitBlend[name]+=(targets[name]-gaitBlend[name])*(1-Math.exp(-dt*7));if(actions[name]){actions[name].setEffectiveWeight(gaitBlend[name]);actions[name].timeScale=name==='Walk'?1.12:(fast?1.12:.92);}}
- mixer.update(dt);if(rigModel){const lean=moving?(fast?-.13:(walk?0:-.035)):0;rigModel.rotation.x+=(lean-rigModel.rotation.x)*(1-Math.exp(-dt*6));}
+ mixer.update(dt);if(rigModel){const lean=actualMoving?(fast?-.13:(walk?0:-.035)):0;rigModel.rotation.x+=(lean-rigModel.rotation.x)*(1-Math.exp(-dt*6));}
 }
 touchAge+=dt;kickAge+=dt;
 // Bola livre: nunca é teletransportada para o pé; cada contato soma impulso.
