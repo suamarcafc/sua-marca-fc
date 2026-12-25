@@ -64,7 +64,7 @@ func _physics_process(delta: float) -> void:
 
 	if moving:
 		facing = direction.normalized()
-		rotation.y = atan2(-facing.x, -facing.z)
+		rotation.y = atan2(facing.x, facing.z)
 
 	# O corpo físico só pode inclinar/rotacionar no eixo vertical.
 	rotation.x = 0.0
@@ -214,17 +214,18 @@ func _apply_procedural_pose(delta: float, moving: bool, running: bool) -> void:
 	var breath := sin(gait_time * 0.55) * 0.025
 	_rotate_bones(spine_bones, Vector3.FORWARD, breath)
 
+	var stride := sin(gait_time) * (0.62 if running else 0.42) * moving_blend
+	var knee_bend := maxf(0.0, sin(gait_time + PI * 0.5)) * (0.72 if running else 0.42) * moving_blend
+	_rotate_bones(left_arm_bones, Vector3.FORWARD, 0.95 + stride * 0.65)
+	_rotate_bones(right_arm_bones, Vector3.FORWARD, -0.95 - stride * 0.65)
+	_rotate_bones(left_elbow_bones, Vector3.RIGHT, -0.35 - 0.35 * moving_blend)
+	_rotate_bones(right_elbow_bones, Vector3.RIGHT, -0.35 - 0.35 * moving_blend)
+
 	if moving:
-		var stride := sin(gait_time) * (0.62 if running else 0.42) * moving_blend
-		var knee_bend := maxf(0.0, sin(gait_time + PI * 0.5)) * (0.72 if running else 0.42) * moving_blend
 		_rotate_bones(left_hip_bones, Vector3.RIGHT, stride)
 		_rotate_bones(right_hip_bones, Vector3.RIGHT, -stride)
 		_rotate_bones(left_knee_bones, Vector3.RIGHT, knee_bend)
 		_rotate_bones(right_knee_bones, Vector3.RIGHT, maxf(0.0, -sin(gait_time + PI * 0.5)) * (0.72 if running else 0.42) * moving_blend)
-		_rotate_bones(left_arm_bones, Vector3.RIGHT, -stride * 0.72)
-		_rotate_bones(right_arm_bones, Vector3.RIGHT, stride * 0.72)
-		_rotate_bones(left_elbow_bones, Vector3.RIGHT, -0.18 * moving_blend)
-		_rotate_bones(right_elbow_bones, Vector3.RIGHT, -0.18 * moving_blend)
 
 	if kick_time >= 0.0:
 		kick_time += delta
@@ -260,30 +261,36 @@ func _rotate_bones(indices: Array[int], axis: Vector3, angle: float) -> void:
 		skeleton.set_bone_pose_rotation(bone_index, base_rot * rotation_delta)
 
 func _handle_ball_touch(moving: bool, running: bool) -> void:
-	if ball == null or not moving or touch_cooldown > 0.0:
+	if ball == null or touch_cooldown > 0.0:
 		return
 
 	var offset := ball.global_position - global_position
 	var flat_offset := Vector2(offset.x, offset.z)
-	var forward_2d := Vector2(facing.x, facing.z)
+	var forward_2d := Vector2(facing.x, facing.z).normalized()
 	var distance := flat_offset.length()
 	var ahead := flat_offset.dot(forward_2d)
 	if distance > MAX_CONTROL_DISTANCE or ahead < 0.05:
 		return
 
-	var player_speed := Vector2(velocity.x, velocity.z).length()
-	var pace := clampf(player_speed / sprint_speed, 0.0, 1.0)
-	var desired_gap := lerpf(NORMAL_TOUCH_GAP, SPRINT_TOUCH_GAP, pace)
-	if not running:
-		desired_gap = lerpf(NORMAL_TOUCH_GAP, 0.94, pace)
+	var player_velocity := Vector3(velocity.x, 0.0, velocity.z)
+	var player_speed := player_velocity.length()
+	var target_gap := 0.95 if running else 0.68
+	var target_position := global_position + facing.normalized() * target_gap
+	var target_offset := target_position - ball.global_position
+	target_offset.y = 0.0
 
-	if distance > desired_gap + 0.10:
-		touch_cooldown = 0.055
-		return
+	# Corrige gradualmente a velocidade para manter a bola à frente do pé,
+	# inclusive quando o jogador conduz em baixa velocidade ou está quase parado.
+	var desired_velocity := player_velocity + target_offset * 3.2
+	var max_control_speed := sprint_speed + 1.5
+	if desired_velocity.length() > max_control_speed:
+		desired_velocity = desired_velocity.normalized() * max_control_speed
 
 	ball.sleeping = false
-	ball.linear_velocity = facing * (player_speed + 1.5)
-	touch_cooldown = lerpf(0.24, 0.115, pace)
+	var current_velocity := ball.linear_velocity
+	var corrected_velocity := Vector3(desired_velocity.x, current_velocity.y, desired_velocity.z)
+	ball.linear_velocity = current_velocity.lerp(corrected_velocity, 0.22)
+	touch_cooldown = 0.05
 
 func _kick(power: float, is_power: bool) -> void:
 	if kick_cooldown > 0.0 or ball == null:
