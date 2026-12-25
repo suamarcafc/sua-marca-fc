@@ -6,6 +6,8 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/meshopt_decoder.module.js';
+import { FBXLoader } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/FBXLoader.js';
+import * as SkeletonUtils from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/utils/SkeletonUtils.js';
 let landscapeRequested=false;async function requestLandscape(){if(landscapeRequested)return;landscapeRequested=true;try{if(!document.fullscreenElement&&document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();if(screen.orientation?.lock)await screen.orientation.lock('landscape');}catch(e){console.info('Orientação paisagem: o navegador pode exigir instalação como app ou tela cheia.',e)}}addEventListener('pointerdown',requestLandscape,{once:true});
 const host=document.querySelector('#game'),status=document.querySelector('#status'),scene=new THREE.Scene();scene.background=new THREE.Color(0x91b9d0);scene.fog=new THREE.Fog(0x91b9d0,65,145);
 const camera=new THREE.PerspectiveCamera(52,innerWidth/innerHeight,.1,220),renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;host.appendChild(renderer.domElement);
@@ -19,9 +21,19 @@ let ring=new THREE.Mesh(new THREE.RingGeometry(6.8,6.98,80),white);ring.rotation
 function goal(z){let g=new THREE.Group(),mat=new THREE.MeshStandardMaterial({color:0xf6f6ed});for(let x of [-3.8,3.8]){let p=new THREE.Mesh(new THREE.CylinderGeometry(.095,.095,2.6,12),mat);p.position.set(x,1.3,z);p.castShadow=true;g.add(p)}let bar=new THREE.Mesh(new THREE.CylinderGeometry(.095,.095,7.6,12),mat);bar.rotation.z=Math.PI/2;bar.position.set(0,2.6,z);g.add(bar);let net=new THREE.Mesh(new THREE.PlaneGeometry(7.5,2.5,12,6),new THREE.MeshBasicMaterial({color:0xe8eee8,wireframe:true,transparent:true,opacity:.32}));net.position.set(0,1.25,z+Math.sign(z)*1.1);g.add(net);scene.add(g)}goal(-43);goal(43);
 // Rigged human footballer + skeletal locomotion clips (CC0 Quaternius assets).
 const player=new THREE.Group();player.rotation.y=Math.PI;scene.add(player);
-let mixer=null,playerReady=false,rigModel=null,touchAge=1,kickAge=1,touchFoot='r',kickFoot='r';
+let mixer=null,playerReady=false,rigModel=null,targetSkin=null,touchAge=1,kickAge=1,touchFoot='r',kickFoot='r';
 const bones={},actions={},gaitBlend={Idle:1,Walk:0,Run:0,Sprint:0};
 const rigLoader=new GLTFLoader();rigLoader.setMeshoptDecoder(MeshoptDecoder);
+const fbxLoader=new FBXLoader(),mocapCache=new Map(),mocapActions={};
+const mocapBoneMap={
+ pelvis:'mixamorig:Hips_Skele',spine_01:'mixamorig:Spine_Skele',spine_02:'mixamorig:Spine1_Skele',spine_03:'mixamorig:Spine2_Skele',
+ neck_01:'mixamorig:Neck_Skele',Head:'mixamorig:Head_Skele',
+ clavicle_l:'mixamorig:LeftShoulder_Skele',upperarm_l:'mixamorig:LeftArm_Skele',lowerarm_l:'mixamorig:LeftForeArm_Skele',hand_l:'mixamorig:LeftHand_Skele',
+ clavicle_r:'mixamorig:RightShoulder_Skele',upperarm_r:'mixamorig:RightArm_Skele',lowerarm_r:'mixamorig:RightForeArm_Skele',hand_r:'mixamorig:RightHand_Skele',
+ thigh_l:'mixamorig:LeftUpLeg_Skele',calf_l:'mixamorig:LeftLeg_Skele',foot_l:'mixamorig:LeftFoot_Skele',ball_l:'mixamorig:LeftToeBase_Skele',ball_leaf_l:'mixamorig:LeftToe_End_Skele',
+ thigh_r:'mixamorig:RightUpLeg_Skele',calf_r:'mixamorig:RightLeg_Skele',foot_r:'mixamorig:RightFoot_Skele',ball_r:'mixamorig:RightToeBase_Skele',ball_leaf_r:'mixamorig:RightToe_End_Skele'
+};
+for(const side of ['l','r']){const hand=side==='l'?'Left':'Right';for(const [part,fbx] of [['index','Index'],['middle','Middle'],['ring','Ring'],['pinky','Pinky'],['thumb','Thumb']])for(let n=1;n<=4;n++){const target=n===4?part+'_04_leaf_'+side:part+'_0'+n+'_'+side;mocapBoneMap[target]=`mixamorig:${hand}Hand${fbx}${n}_Skele`;}}
 async function loadRigAsset(path){
  const response=await fetch(path);if(!response.ok)throw new Error('HTTP '+response.status+' ao carregar '+path);
  const encoded=(await response.text()).trim(),raw=atob(encoded),bytes=new Uint8Array(raw.length);
@@ -30,11 +42,12 @@ async function loadRigAsset(path){
 }
 // Novo jogador humanoide: rig Mixamo de 65 ossos, GLB gratuito CC BY 4.0.
 function setupPlayer(body,animationClips=body.animations){
+ targetSkin=null;
  const model=body.scene;rigModel=model;model.traverse(o=>{if(o.name==='Body_LOD1'||o.name==='Body_LOD2')o.visible=false;});model.updateMatrixWorld(true);
  const bounds=new THREE.Box3().setFromObject(model),height=Math.max(.01,bounds.max.y-bounds.min.y),scale=1.82/height;
  model.scale.setScalar(scale);model.position.y=-bounds.min.y*scale;
  model.traverse(o=>{
-  if(o.isBone)bones[o.name]=o;
+  if(o.isBone)bones[o.name]=o;if(o.isSkinnedMesh&&!targetSkin)targetSkin=o;
   if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}
  });
  // Aliases para manter compatibilidade com a lógica de pés, cabeça e uniforme.
@@ -67,6 +80,41 @@ function setupPlayer(body,animationClips=body.animations){
 }
 
 
+async function loadMocapAction(file,key){
+ if(mocapActions[key])return mocapActions[key];
+ if(mocapCache.has(key))return mocapCache.get(key);
+ const pending=(async()=>{
+  const response=await fetch('./assets/mocap/iclone/'+file);
+  if(!response.ok)throw new Error('FBX '+file+' indisponível: HTTP '+response.status);
+  const source=fbxLoader.parse(await response.arrayBuffer(),'./assets/mocap/iclone/');
+  source.updateMatrixWorld(true);
+  const helper=new THREE.SkeletonHelper(source);helper.update();
+  const sourceSkeleton=new THREE.Skeleton(helper.bones);
+  const sourceNames=new Set(sourceSkeleton.bones.map(b=>b.name));
+  const map={};for(const [target,src] of Object.entries(mocapBoneMap))if(sourceNames.has(src)&&bones[target])map[bones[target].name]=src;
+  const required=['pelvis','spine_01','spine_02','spine_03','thigh_l','calf_l','foot_l','thigh_r','calf_r','foot_r'];
+  const missing=required.filter(name=>!map[bones[name]?.name]);
+  if(!targetSkin||missing.length)throw new Error('Retarget FBX interrompido: rig incompatível ('+missing.join(', ')+').');
+  const clip=source.animations?.[0];if(!clip)throw new Error('FBX sem animação: '+file);
+  const retargeted=SkeletonUtils.retargetClip(targetSkin,sourceSkeleton,clip,{
+   hip:'mixamorig:Hips_Skele',names:map,scale:.01,hipInfluence:new THREE.Vector3(0,1,0),
+   useFirstFramePosition:true,preserveBoneMatrix:true,preserveBonePositions:true
+  });
+  retargeted.name=key;
+  const action=mixer.clipAction(retargeted);action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;
+  mocapActions[key]=action;return action;
+ })();
+ mocapCache.set(key,pending);
+ try{return await pending}catch(error){mocapCache.delete(key);console.error('Falha ao integrar animação iClone:',error);throw error}
+}
+function playMocapAction(key,file){
+ loadMocapAction(file,key).then(action=>{
+  if(!playerReady)return;
+  for(const name of Object.keys(gaitBlend)){const base=actions[name];if(base)base.fadeOut(.12);}
+  action.reset();action.setEffectiveTimeScale(1);action.setEffectiveWeight(1);action.fadeIn(.12);action.play();
+ }).catch(error=>{console.warn('Ação de futebol não carregada:',error.message)});
+}
+mixer?.addEventListener?.('finished',()=>{});
 async function loadPlayer(){
  try{
   status.textContent='Carregando jogador e animações compatíveis do próprio projeto...';
@@ -109,7 +157,7 @@ const keys=new Set();addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','A
 let joyX=0,joyY=0,pointer=null,stick=document.querySelector('#stick'),knob=document.querySelector('#knob');function moveStick(e){let r=stick.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),max=r.width*.34,d=Math.hypot(dx,dy);if(d>max){dx*=max/d;dy*=max/d}joyX=dx/max;joyY=dy/max;knob.style.transform='translate('+dx+'px,'+dy+'px)'}stick.addEventListener('pointerdown',e=>{pointer=e.pointerId;stick.setPointerCapture(pointer);moveStick(e)});stick.addEventListener('pointermove',e=>{if(e.pointerId===pointer)moveStick(e)});function reset(){pointer=null;joyX=joyY=0;knob.style.transform='translate(0,0)'}stick.addEventListener('pointerup',reset);stick.addEventListener('pointercancel',reset);
 let velocity=new THREE.Vector3(),kickLock=0,dir=new THREE.Vector3(0,0,-1),touchClock=.12,touchSide=1,moveAmount=0,previousMoving=false;
 const playerVelocity=new THREE.Vector3(),lastPlayerPosition=new THREE.Vector3(),locomotionVelocity=new THREE.Vector3();
-function kick(){if(kickLock>0)return;let d=Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z);if(d<1.35){if(actions.Kick){actions.Kick.reset();actions.Kick.setEffectiveWeight(1);actions.Kick.timeScale=1.05;actions.Kick.play();}kickLock=.35;kickAge=0;kickFoot=touchFoot;velocity.addScaledVector(dir.clone().normalize(),7.2);const speed=Math.hypot(velocity.x,velocity.z);if(speed>12)velocity.multiplyScalar(12/speed);status.textContent='CHUTE! Vá atrás da bola.'}else status.textContent='Aproxime-se da bola para dominar.'}
+function kick(){if(kickLock>0)return;let d=Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z);if(d<1.35){playMocapAction('Chute_Lateral','08_Side_Foot_Kick_iclone.fbx');kickLock=.35;kickAge=0;kickFoot=touchFoot;velocity.addScaledVector(dir.clone().normalize(),7.2);const speed=Math.hypot(velocity.x,velocity.z);if(speed>12)velocity.multiplyScalar(12/speed);status.textContent='CHUTE! Vá atrás da bola.'}else status.textContent='Aproxime-se da bola para dominar.'}
 document.querySelector('#kick').addEventListener('pointerdown',e=>{e.preventDefault();kick()});let sprint=false,sprintBtn=document.querySelector('#sprint');sprintBtn.addEventListener('pointerdown',e=>{e.preventDefault();sprint=true});for(let ev of ['pointerup','pointercancel','pointerleave'])sprintBtn.addEventListener(ev,()=>sprint=false);
 const clock=new THREE.Clock(),move=new THREE.Vector3(),forward=new THREE.Vector3(),desiredVelocity=new THREE.Vector3(),toBallFlat=new THREE.Vector3(),lateralAxis=new THREE.Vector3();
 function animate(){
@@ -186,6 +234,7 @@ function animate(){
    touchFoot=touchSide>0?'l':'r';
    touchSide*=-1;
    touchAge=0;
+   if(Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z)<.95){const n=1+Math.floor(Math.random()*3);playMocapAction('Drible_'+n,'0'+n+'_Dribble_0'+n+'_iclone.fbx');}
    toBallFlat.set(ball.position.x-player.position.x,0,ball.position.z-player.position.z);
    const ballDistance=toBallFlat.length();
    const playerForward=player.localToWorld(new THREE.Vector3(0,0,1)).sub(player.position).setY(0).normalize();
