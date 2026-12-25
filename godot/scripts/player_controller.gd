@@ -157,8 +157,7 @@ func _load_mocap_later() -> void:
 	add_child(retargeter)
 	var imported = await retargeter.install_on_player(visual, animation_player)
 	if imported > 0:
-		active_animation = ""
-		_play_motion(["idle", "standing", "breathing", "dribble"])
-		print("SUA MARCA FC: ", imported, " animações importadas.")
-	else:
-		push_warning("SUA MARCA FC: animações FBX não foram ligadas; usando movimento procedural.")
+		print("SUA MARCA FC: ", imported, " clipes FBX encontrados; usando controle corporal procedural.")
+	# Não deixar um clipe com trilhas incompatíveis congelar o atleta em pose T.
+	animation_player.stop()
+	active_animation = ""
