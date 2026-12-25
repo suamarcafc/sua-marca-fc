@@ -1,0 +1,27 @@
+name: Validate Godot 4.8 project
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot 4.8 stable
+        run: |
+          curl -L --fail --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip" -o godot.zip
+          unzip -q godot.zip -d godot-bin
+          chmod +x godot-bin/Godot_v4.8-stable_linux.x86_64
+          echo "$PWD/godot-bin" >> "$GITHUB_PATH"
+      - name: Import project and parse scripts
+        run: |
+          Godot_v4.8-stable_linux.x86_64 --headless --editor --path godot --quit 2>&1 | tee import.log
+          ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" import.log
+      - name: Run main scene headlessly
+        run: |
+          set -o pipefail
+          Godot_v4.8-stable_linux.x86_64 --headless --path godot --quit-after 120 2>&1 | tee runtime.log
+          ! grep -E "SCRIPT ERROR|Parse Error|ERROR:" runtime.log
