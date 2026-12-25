@@ -158,15 +158,22 @@ func _build_mobile_controls() -> void:
 	add_child(layer)
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.mouse_filter = Control.MOUSE_FILTER_PASS
 	layer.add_child(root)
-	_touch_button(root, "◀", Rect2(22, -112, 62, 62), "move_left")
-	_touch_button(root, "▶", Rect2(154, -112, 62, 62), "move_right")
-	_touch_button(root, "▲", Rect2(88, -178, 62, 62), "move_forward")
-	_touch_button(root, "▼", Rect2(88, -46, 62, 62), "move_back")
-	_touch_button(root, "CORRER", Rect2(-164, -178, 140, 58), "sprint", true)
-	_touch_button(root, "CHUTE", Rect2(-164, -108, 140, 58), "kick", true)
-	_touch_button(root, "FORTE", Rect2(-164, -38, 140, 58), "power_kick", true)
+	var stick_script = load("res://scripts/analog_stick.gd")
+	var stick := Control.new()
+	stick.name = "AnalogJoystick"
+	stick.set_script(stick_script)
+	stick.anchor_left = 0.0
+	stick.anchor_top = 1.0
+	stick.anchor_right = 0.0
+	stick.anchor_bottom = 1.0
+	stick.position = Vector2(24, -174)
+	stick.size = Vector2(150, 150)
+	root.add_child(stick)
+	_touch_button(root, "CORRER", Rect2(-158, -188, 132, 54), "sprint", true)
+	_touch_button(root, "CHUTAR", Rect2(-158, -122, 132, 54), "kick", true)
+	_touch_button(root, "CHUTE FORTE", Rect2(-158, -56, 132, 54), "power_kick", true)
 
 func _touch_button(parent: Control, caption: String, rect: Rect2, action: String, right_side := false) -> void:
 	var button := Button.new()
@@ -174,11 +181,11 @@ func _touch_button(parent: Control, caption: String, rect: Rect2, action: String
 	button.focus_mode = Control.FOCUS_NONE
 	button.size = rect.size
 	button.position = Vector2(parent.get_viewport_rect().size.x + rect.position.x if right_side else rect.position.x, parent.get_viewport_rect().size.y + rect.position.y)
-	button.add_theme_font_size_override("font_size", 18 if not right_side else 15)
+	button.add_theme_font_size_override("font_size", 16)
 	button.add_theme_color_override("font_color", Color.WHITE)
 	button.add_theme_color_override("font_hover_color", Color.WHITE)
-	button.add_theme_stylebox_override("normal", _button_style(Color(0.04, 0.08, 0.12, 0.72)))
-	button.add_theme_stylebox_override("pressed", _button_style(Color(0.12, 0.48, 0.25, 0.92)))
+	button.add_theme_stylebox_override("normal", _button_style(Color(0.04, 0.08, 0.12, 0.78)))
+	button.add_theme_stylebox_override("pressed", _button_style(Color(0.12, 0.48, 0.25, 0.95)))
 	button.button_down.connect(_action_down.bind(action))
 	button.button_up.connect(_action_up.bind(action))
 	parent.add_child(button)
