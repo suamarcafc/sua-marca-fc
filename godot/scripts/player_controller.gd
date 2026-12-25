@@ -102,16 +102,13 @@ func _play_clip(clip_name: String) -> void:
 	active_animation = clip_name
 	animation_player.play(clip_name, 0.12)
 
-func _update_movement_animation(moving: bool) -> void:
+func _update_movement_animation(_moving: bool) -> void:
 	if kick_cooldown > 0.0:
 		return
-	if moving and not dribble_animation.is_empty():
+	# Keep a real animated pose even while standing still. Pausing the first
+	# frame of a mocap clip can freeze the character in its source T-pose.
+	if not dribble_animation.is_empty():
 		_play_clip(dribble_animation)
-	elif not dribble_animation.is_empty() and (not active_animation.is_empty() or animation_player.assigned_animation.is_empty()):
-		animation_player.play(dribble_animation)
-		animation_player.seek(0.0, true)
-		animation_player.pause()
-		active_animation = ""
 
 func _handle_ball_touch(moving: bool, running: bool) -> void:
 	if ball == null or not moving or touch_cooldown > 0.0:
