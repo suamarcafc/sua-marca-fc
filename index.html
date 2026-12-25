@@ -5,7 +5,6 @@
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js';
-import { FBXLoader } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/FBXLoader.js';
 import { MeshoptDecoder } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/meshopt_decoder.module.js';
 let landscapeRequested=false;async function requestLandscape(){if(landscapeRequested)return;landscapeRequested=true;try{if(!document.fullscreenElement&&document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();if(screen.orientation?.lock)await screen.orientation.lock('landscape');}catch(e){console.info('Orientação paisagem: o navegador pode exigir instalação como app ou tela cheia.',e)}}addEventListener('pointerdown',requestLandscape,{once:true});
 const host=document.querySelector('#game'),status=document.querySelector('#status'),scene=new THREE.Scene();scene.background=new THREE.Color(0x91b9d0);scene.fog=new THREE.Fog(0x91b9d0,65,145);
@@ -22,7 +21,6 @@ function goal(z){let g=new THREE.Group(),mat=new THREE.MeshStandardMaterial({col
 const player=new THREE.Group();player.rotation.y=Math.PI;scene.add(player);
 let mixer=null,playerReady=false,rigModel=null,touchAge=1,kickAge=1,touchFoot='r',kickFoot='r';
 const bones={},actions={},gaitBlend={Idle:1,Walk:0,Run:0,Sprint:0};
-const soccerActions={},soccerLoads={};let activeSoccerAction=null;
 const footLocks={l:null,r:null};
 const rigLoader=new GLTFLoader();rigLoader.setMeshoptDecoder(MeshoptDecoder);
 async function loadRigAsset(path){
@@ -101,61 +99,6 @@ function updateFootPlanting(){
  }
 }
 
-// Animações de futebol do pacote iClone: carregamento sob demanda para não baixar
-// os 21 FBX no início (importante em celulares e conexões móveis).
-const soccerMotionFiles={
- dribble1:'01_Dribble_01_iclone.fbx',dribble2:'02_Dribble_02_iclone.fbx',dribble3:'03_Dribble_03_iclone.fbx',
- juggling1:'04_Juggling_01_iclone.fbx',juggling2:'05_Juggling_02_iclone.fbx',juggling3:'06_Juggling_03_iclone.fbx',
- throwIn:'07_Throw_In_iclone.fbx',sideKick:'08_Side_Foot_Kick_iclone.fbx',powerKick:'09_Power_Kick_iclone.fbx',
- penalty1:'10_Penalty_Kick_01_iclone.fbx',penalty2:'11_Penalty_Kick_02_iclone.fbx',
- celebration1:'12_Goal_Celebration_01_iclone.fbx',celebration2:'13_Goal_Celebration_02_iclone.fbx',celebration3:'14_Goal_Celebration_03_iclone.fbx',
- keeper1:'15_Goalkeeper_Save_01_iclone.fbx',keeper2:'16_Goalkeeper_Save_02_iclone.fbx',keeper3:'17_Goalkeeper_Save_03_iclone.fbx',
- defend1:'18_Defending_01_iclone.fbx',defend2:'19_Defending_02_iclone.fbx',yellowCard:'20_Yellow_Card_iclone.fbx',redCard:'21_Yellow_And_Red_Card_iclone.fbx'
-};
-function normalizeBoneName(name){return String(name||'').replace(/^mixamorig:?/i,'').replace(/[^a-z0-9]/gi,'').toLowerCase();}
-function retargetSoccerClip(sourceClip,sourceRoot,key){
- const targetByName=new Map();
- for(const bone of Object.values(bones)){if(bone?.isBone){const k=normalizeBoneName(bone.name);if(k&&!targetByName.has(k))targetByName.set(k,bone);}}
- const sourceBones=new Map();
- sourceRoot.traverse(o=>{if(o.isBone)sourceBones.set(o.name,normalizeBoneName(o.name));});
- const tracks=[];
- for(const sourceTrack of sourceClip.tracks){
-  const dot=sourceTrack.name.lastIndexOf('.');
-  if(dot<1)continue;
-  const sourceName=sourceTrack.name.slice(0,dot),property=sourceTrack.name.slice(dot+1);
-  const normalized=normalizeBoneName(sourceName.replace(/^.*[|:]/,''));
-  const target=targetByName.get(normalized);
-  if(!target||!['quaternion','position','scale'].includes(property))continue;
-  if(normalized==='hips'&&property==='position')continue;
-  const track=sourceTrack.clone();track.name=target.name+'.'+property;tracks.push(track);
- }
- if(!tracks.length)throw new Error('Nenhum osso compatível encontrado em '+key+' ('+sourceClip.tracks.length+' trilhas originais).');
- return new THREE.AnimationClip('Soccer_'+key,-1,tracks);
-}
-async function loadSoccerMotion(key){
- if(soccerActions[key])return soccerActions[key];
- if(soccerLoads[key])return soccerLoads[key];
- if(!playerReady||!rigModel)throw new Error('O jogador ainda não terminou de carregar.');
- const filename=soccerMotionFiles[key];if(!filename)throw new Error('Movimento de futebol desconhecido: '+key);
- soccerLoads[key]=(async()=>{
-  const loader=new FBXLoader();
-  const fbx=await loader.loadAsync('./assets/mocap/iclone/'+filename);
-  const sourceClip=fbx.animations?.[0];if(!sourceClip)throw new Error('O FBX não contém animação: '+filename);
-  const clip=retargetSoccerClip(sourceClip,fbx,key);
-  const action=mixer.clipAction(clip);action.setLoop(THREE.LoopOnce,1);action.clampWhenFinished=true;
-  soccerActions[key]=action;return action;
- })();
- try{return await soccerLoads[key];}catch(error){delete soccerLoads[key];throw error;}
-}
-async function playSoccerMotion(key,weight=.9){
- try{
-  const action=await loadSoccerMotion(key);
-  if(activeSoccerAction&&activeSoccerAction!==action){activeSoccerAction.fadeOut(.12);}
-  action.reset();action.setEffectiveTimeScale(1);action.setEffectiveWeight(weight);action.fadeIn(.12);action.play();activeSoccerAction=action;
-  return true;
- }catch(error){console.error('Falha na animação de futebol '+key+':',error);return false;}
-}
-
 async function loadPlayer(){
  try{
   status.textContent='Carregando jogador e animações compatíveis do próprio projeto...';
@@ -198,8 +141,7 @@ const keys=new Set();addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','A
 let joyX=0,joyY=0,pointer=null,stick=document.querySelector('#stick'),knob=document.querySelector('#knob');function moveStick(e){let r=stick.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),max=r.width*.34,d=Math.hypot(dx,dy);if(d>max){dx*=max/d;dy*=max/d}joyX=dx/max;joyY=dy/max;knob.style.transform='translate('+dx+'px,'+dy+'px)'}stick.addEventListener('pointerdown',e=>{pointer=e.pointerId;stick.setPointerCapture(pointer);moveStick(e)});stick.addEventListener('pointermove',e=>{if(e.pointerId===pointer)moveStick(e)});function reset(){pointer=null;joyX=joyY=0;knob.style.transform='translate(0,0)'}stick.addEventListener('pointerup',reset);stick.addEventListener('pointercancel',reset);
 let velocity=new THREE.Vector3(),kickLock=0,dir=new THREE.Vector3(0,0,-1),touchClock=.12,touchSide=1,moveAmount=0,previousMoving=false;
 const playerVelocity=new THREE.Vector3(),lastPlayerPosition=new THREE.Vector3(),locomotionVelocity=new THREE.Vector3();
-function ballDistanceForMotion(){return Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z)}
-function kick(){if(kickLock>0)return;let d=Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z);if(d<1.35){playSoccerMotion('sideKick',1);kickLock=.35;kickAge=0;kickFoot=touchFoot;velocity.addScaledVector(dir.clone().normalize(),7.2);const speed=Math.hypot(velocity.x,velocity.z);if(speed>12)velocity.multiplyScalar(12/speed);status.textContent='CHUTE! Vá atrás da bola.'}else status.textContent='Aproxime-se da bola para dominar.'}
+function kick(){if(kickLock>0)return;let d=Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z);if(d<1.35){if(actions.Kick){actions.Kick.reset();actions.Kick.setEffectiveWeight(1);actions.Kick.timeScale=1.05;actions.Kick.play();}kickLock=.35;kickAge=0;kickFoot=touchFoot;velocity.addScaledVector(dir.clone().normalize(),7.2);const speed=Math.hypot(velocity.x,velocity.z);if(speed>12)velocity.multiplyScalar(12/speed);status.textContent='CHUTE! Vá atrás da bola.'}else status.textContent='Aproxime-se da bola para dominar.'}
 document.querySelector('#kick').addEventListener('pointerdown',e=>{e.preventDefault();kick()});let sprint=false,sprintBtn=document.querySelector('#sprint');sprintBtn.addEventListener('pointerdown',e=>{e.preventDefault();sprint=true});for(let ev of ['pointerup','pointercancel','pointerleave'])sprintBtn.addEventListener(ev,()=>sprint=false);
 const clock=new THREE.Clock(),move=new THREE.Vector3(),forward=new THREE.Vector3(),desiredVelocity=new THREE.Vector3(),toBallFlat=new THREE.Vector3(),lateralAxis=new THREE.Vector3();
 function animate(){
@@ -277,7 +219,6 @@ function animate(){
    touchFoot=touchSide>0?'l':'r';
    touchSide*=-1;
    touchAge=0;
-   if(ballDistanceForMotion()<1.0)playSoccerMotion(touchSide>0?'dribble1':'dribble2',.72);
    toBallFlat.set(ball.position.x-player.position.x,0,ball.position.z-player.position.z);
    const ballDistance=toBallFlat.length();
    const playerForward=player.localToWorld(new THREE.Vector3(0,0,1)).sub(player.position).setY(0).normalize();
