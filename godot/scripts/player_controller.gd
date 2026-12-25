@@ -110,3 +110,6 @@ func _load_mocap_later() -> void:
 		push_warning("SUA MARCA FC: nenhum clipe FBX pôde ser ligado ao esqueleto do jogador.")
 	else:
 		print("SUA MARCA FC: ", imported, " clipes FBX ligados ao jogador.")
+		# Start a real football motion after the FBX clips are retargeted.
+		active_animation = ""
+		_play_motion(["idle", "standing", "breathing", "dribble"])
