@@ -41,7 +41,7 @@ func _physics_process(delta: float) -> void:
 	if direction.length() > 0.05:
 		look_at(global_position + direction, Vector3.UP)
 	move_and_slide()
-	_handle_ball_control(direction, delta)
+	_handle_ball_control(direction)
 	if direction.length() > 0.1:
 		_play_motion(["run", "jog", "walk", "dribble"] if running else ["walk", "run", "jog", "dribble"])
 	else:
@@ -51,7 +51,7 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("power_kick"):
 		_kick(16.0)
 
-func _handle_ball_control(direction: Vector3, delta: float) -> void:
+func _handle_ball_control(direction: Vector3) -> void:
 	if ball == null or direction.length() < 0.05:
 		return
 	var offset := ball.global_position - global_position
