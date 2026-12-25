@@ -125,8 +125,7 @@ func install_on_player(visual: Node3D, target_player: AnimationPlayer) -> int:
 			for track_index in range(clip.get_track_count() - 1, -1, -1):
 				var old_path := clip.track_get_path(track_index)
 				var old_text := String(old_path)
-				var subnames := String(old_path.get_concatenated_subnames())
-				var source_bone := _extract_source_bone(subnames, old_text)
+				var source_bone := _bone_name_from_track(old_path, source_skeleton)
 				var target_bone := _retarget_bone_name(source_bone, target_skeleton)
 
 				if not target_bone.is_empty():
@@ -156,6 +155,32 @@ func install_on_player(visual: Node3D, target_player: AnimationPlayer) -> int:
 
 	print("Mocap: ", loaded_count, " animações; ", skipped.size(), " FBX ignorados.")
 	return loaded_count
+
+
+func _bone_name_from_track(track_path: NodePath, source_skeleton: Skeleton3D) -> String:
+	var path_text := String(track_path)
+	var subnames := String(track_path.get_concatenated_subnames())
+
+	# Use the imported FBX skeleton itself as the source of truth. FBX importers
+	# may expose bone paths with or without the Mixamo namespace/prefix.
+	for bone_index in range(source_skeleton.get_bone_count()):
+		var source_name := source_skeleton.get_bone_name(bone_index)
+		if subnames == source_name or subnames.ends_with(":" + source_name) or path_text.ends_with(":" + source_name):
+			return source_name
+		var normalized := source_name.trim_prefix("mixamorig:")
+		if subnames == normalized or subnames.ends_with(":" + normalized) or path_text.ends_with(":" + normalized):
+			return normalized
+
+	# Fallback for import variants whose track path carries the namespace
+	# while the Skeleton3D bone list omits it.
+	var candidate := subnames
+	if candidate.is_empty() and path_text.contains(":"):
+		candidate = path_text.get_slice(":", path_text.get_slice_count(":") - 1)
+	if candidate.contains(":"):
+		candidate = candidate.get_slice(":", candidate.get_slice_count(":") - 1)
+	candidate = candidate.trim_prefix("mixamorig:")
+	candidate = candidate.trim_suffix("_Skele")
+	return candidate
 
 
 func _extract_source_bone(subnames: String, full_path: String) -> String:
