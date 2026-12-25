@@ -1,0 +1,11 @@
+{
+  "name": "SUA MARCA FC",
+  "short_name": "SUA MARCA FC",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#10291d",
+  "theme_color": "#10291d",
+  "icons": []
+}
