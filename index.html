@@ -40,12 +40,12 @@ function setupPlayer(body,animationClips=body.animations){
  });
  // Aliases para manter compatibilidade com a lógica de pés, cabeça e uniforme.
  const alias={
-  Head:'mixamorigHead',neck_01:'mixamorigNeck',
-  spine_03:'mixamorigSpine2',spine_02:'mixamorigSpine1',spine_01:'mixamorigSpine',
-  foot_l:'mixamorigLeftFoot',calf_l:'mixamorigLeftLeg',thigh_l:'mixamorigLeftUpLeg',
-  foot_r:'mixamorigRightFoot',calf_r:'mixamorigRightLeg',thigh_r:'mixamorigRightUpLeg'
+  Head:['head','mixamorigHead'],neck_01:['neck_01','neck','mixamorigNeck'],
+  spine_03:['spine_03','mixamorigSpine2'],spine_02:['spine_02','mixamorigSpine1'],spine_01:['spine_01','mixamorigSpine'],
+  foot_l:['foot_l','LeftFoot','mixamorigLeftFoot'],calf_l:['calf_l','calf_l','mixamorigLeftLeg'],thigh_l:['thigh_l','thigh_l','mixamorigLeftUpLeg'],
+  foot_r:['foot_r','RightFoot','mixamorigRightFoot'],calf_r:['calf_r','calf_r','mixamorigRightLeg'],thigh_r:['thigh_r','thigh_r','mixamorigRightUpLeg']
  };
- for(const [name,target] of Object.entries(alias))if(bones[target])bones[name]=bones[target];
+ for(const [name,candidates] of Object.entries(alias)){const target=candidates.find(n=>bones[n]);if(target)bones[name]=bones[target];}
  player.add(model);
  const kitMat=(color,roughness=.82)=>new THREE.MeshStandardMaterial({color,roughness});
  const greenKit=kitMat(0x087a3b),shortsMat=kitMat(0x183b2b),sockMat=kitMat(0xe8eee8),bootMat=kitMat(0x171b1b,.58),hairMat=kitMat(0x302016);
@@ -64,7 +64,31 @@ function setupPlayer(body,animationClips=body.animations){
  if(actions.Idle)actions.Idle.setEffectiveWeight(1);
  playerReady=true;status.textContent='Jogador carregado.';
 }
-async function loadPlayer(){try{try{const body=await rigLoader.loadAsync(HUMAN_GLB);setupPlayer(body,body.animations);}catch(remoteError){console.warn('Modelo remoto indisponível; usando jogador local:',remoteError);const [localBody,localAnimations]=await Promise.all([loadRigAsset('./assets/player.glb.b64'),loadRigAsset('./assets/anims.glb.b64')]);setupPlayer(localBody,localAnimations.animations);}}catch(err){console.error('Falha nos dois modelos de jogador:',err);status.textContent='Não foi possível carregar o jogador. Recarregue a página.';}}
+const MOTION_BASE='https://huggingface.co/datasets/codepawl/100style-glb/resolve/main/objects/Neutral_FW/Neutral_FW.glb';
+const MOTION_FILES={
+ Idle:'https://huggingface.co/datasets/codepawl/100style-glb/resolve/main/objects/Neutral_ID/Neutral_ID.glb',
+ Walk:'https://huggingface.co/datasets/codepawl/100style-glb/resolve/main/objects/Neutral_FW/Neutral_FW.glb',
+ Run:'https://huggingface.co/datasets/codepawl/100style-glb/resolve/main/objects/Neutral_FR/Neutral_FR.glb',
+ Backward:'https://huggingface.co/datasets/codepawl/100style-glb/resolve/main/objects/Neutral_BW/Neutral_BW.glb',
+ SideStep:'https://huggingface.co/datasets/codepawl/100style-glb/resolve/main/objects/Neutral_SW/Neutral_SW.glb'
+};
+async function loadPlayer(){
+ try{
+  status.textContent='Carregando novo jogador e movimentos capturados...';
+  const base=await rigLoader.loadAsync(MOTION_BASE);
+  const clips=[];
+  for(const [name,url] of Object.entries(MOTION_FILES)){
+   try{const asset=url===MOTION_BASE?base:await rigLoader.loadAsync(url);if(asset.animations?.[0]){const clip=asset.animations[0].clone();clip.name=name;clips.push(clip);}}
+   catch(e){console.warn('Movimento 100STYLE indisponível:',name,e);}
+  }
+  if(!clips.some(c=>c.name==='Walk')||!clips.some(c=>c.name==='Run'))throw new Error('Não foi possível carregar os movimentos principais 100STYLE.');
+  setupPlayer(base,clips);
+  status.textContent='Novo jogador 100STYLE carregado • captura de movimento.';
+ }catch(err){
+  console.error('Falha ao carregar a nova base 100STYLE:',err);
+  status.textContent='Falha ao carregar a nova base de movimentos. Recarregue para tentar novamente.';
+ }
+}
 loadPlayer();
 // A proper football surface: continuous UV texture with black pentagons and white panels
 function footballTexture(){const c=document.createElement('canvas');c.width=1024;c.height=512;const x=c.getContext('2d');x.fillStyle='#f7f7f2';x.fillRect(0,0,c.width,c.height);x.strokeStyle='#222';x.lineWidth=5;
