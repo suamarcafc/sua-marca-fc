@@ -49,7 +49,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_handle_ball_control(direction, delta)
 	if direction.length() > 0.1:
-		_play_motion(["run", "jog", "walk"] if running else ["walk", "run", "jog"])
+		_play_motion(["run", "jog", "walk", "dribble"] if running else ["walk", "run", "jog", "dribble"])
 	else:
 		_play_motion(["idle", "standing", "breathing"])
 	if Input.is_action_just_pressed("kick"):
