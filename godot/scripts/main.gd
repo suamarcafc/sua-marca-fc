@@ -123,9 +123,9 @@ func _build_player() -> void:
 func _build_camera() -> void:
 	camera = Camera3D.new()
 	camera.position = Vector3(0, 7.5, 10.5)
-	camera.current = true
 	camera.fov = 68.0
 	add_child(camera)
+	camera.make_current()
 	camera.look_at(Vector3(0, 0, 0), Vector3.UP)
 
 func _build_light() -> void:
@@ -135,7 +135,8 @@ func _build_light() -> void:
 	add_child(light)
 	var environment := WorldEnvironment.new()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.38, 0.58, 0.76)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.65, 0.7, 0.75)
 	env.ambient_light_energy = 0.7
