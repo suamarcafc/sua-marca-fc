@@ -58,8 +58,8 @@ function footballTexture(){const c=document.createElement('canvas');c.width=1024
 for(let row=-1;row<5;row++){for(let col=-1;col<9;col++){const cx=col*128+(row%2)*64,cy=row*112+48,r=43;x.beginPath();for(let k=0;k<5;k++){const ang=-Math.PI/2+k*Math.PI*2/5;const px=cx+Math.cos(ang)*r,py=cy+Math.sin(ang)*r;if(k===0)x.moveTo(px,py);else x.lineTo(px,py)}x.closePath();x.fillStyle='#17191b';x.fill();x.stroke()}}
 const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t}
 const ballMaterial=new THREE.MeshStandardMaterial({map:footballTexture(),roughness:.48,metalness:0});
-const ball=new THREE.Mesh(new THREE.SphereGeometry(.13,48,32),ballMaterial);ball.castShadow=true;ball.receiveShadow=true;ball.position.set(0,.13,-.62);scene.add(ball);
-const ballShadow=new THREE.Mesh(new THREE.CircleGeometry(.19,24),new THREE.MeshBasicMaterial({color:0x07130a,transparent:true,opacity:.42,depthWrite:false}));ballShadow.rotation.x=-Math.PI/2;ballShadow.position.set(0,.028,-.62);scene.add(ballShadow);
+const ball=new THREE.Mesh(new THREE.SphereGeometry(.11,48,32),ballMaterial);ball.castShadow=true;ball.receiveShadow=true;ball.position.set(0,.11,-.48);scene.add(ball);
+const ballShadow=new THREE.Mesh(new THREE.CircleGeometry(.15,24),new THREE.MeshBasicMaterial({color:0x07130a,transparent:true,opacity:.42,depthWrite:false}));ballShadow.rotation.x=-Math.PI/2;ballShadow.position.set(0,.022,-.48);scene.add(ballShadow);
 const keys=new Set();addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys.add(e.key.toLowerCase());if(e.key===' ')kick()});addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 let joyX=0,joyY=0,pointer=null,stick=document.querySelector('#stick'),knob=document.querySelector('#knob');function moveStick(e){let r=stick.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),max=r.width*.34,d=Math.hypot(dx,dy);if(d>max){dx*=max/d;dy*=max/d}joyX=dx/max;joyY=dy/max;knob.style.transform='translate('+dx+'px,'+dy+'px)'}stick.addEventListener('pointerdown',e=>{pointer=e.pointerId;stick.setPointerCapture(pointer);moveStick(e)});stick.addEventListener('pointermove',e=>{if(e.pointerId===pointer)moveStick(e)});function reset(){pointer=null;joyX=joyY=0;knob.style.transform='translate(0,0)'}stick.addEventListener('pointerup',reset);stick.addEventListener('pointercancel',reset);
 let velocity=new THREE.Vector3(),hasBall=true,kickLock=0,dir=new THREE.Vector3(0,0,-1),touchClock=.16,touchSide=1,moveAmount=0,previousMoving=false;
@@ -70,33 +70,33 @@ function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta
 player.position.x=THREE.MathUtils.clamp(player.position.x,-24,24);player.position.z=THREE.MathUtils.clamp(player.position.z,-40,40);
 if(mixer&&playerReady){
  const jog=moving&&!fast&&!walk,targets={Idle_Loop:moving?0:1,Walk_Loop:walk?1:0,Jog_Fwd_Loop:jog?1:0,Sprint_Loop:moving&&fast?1:0};
- for(const name of Object.keys(gaitBlend)){gaitBlend[name]+=(targets[name]-gaitBlend[name])*(1-Math.exp(-dt*7));if(actions[name]){actions[name].setEffectiveWeight(gaitBlend[name]);actions[name].timeScale=name==='Jog_Fwd_Loop'?.78:(name==='Walk_Loop'?1.08:1);}}
+ for(const name of Object.keys(gaitBlend)){gaitBlend[name]+=(targets[name]-gaitBlend[name])*(1-Math.exp(-dt*7));if(actions[name]){actions[name].setEffectiveWeight(gaitBlend[name]);actions[name].timeScale=name==='Jog_Fwd_Loop'?.96:(name==='Walk_Loop'?1.22:1);}}
  mixer.update(dt);if(rigModel){const lean=moving?(fast?-.13:(walk?0:-.035)):0;rigModel.rotation.x+=(lean-rigModel.rotation.x)*(1-Math.exp(-dt*6));}
 }
 touchAge+=dt;kickAge+=dt;
-if(touchAge<.2){const pulse=Math.sin(Math.PI*touchAge/.2),thigh=bones['thigh_'+touchFoot],calf=bones['calf_'+touchFoot];if(thigh)thigh.rotation.x-=.18*pulse;if(calf)calf.rotation.x+=.22*pulse;}
-if(kickAge<.42){const pulse=Math.sin(Math.PI*kickAge/.42),thigh=bones['thigh_'+kickFoot],calf=bones['calf_'+kickFoot];if(thigh)thigh.rotation.x-=.95*pulse;if(calf)calf.rotation.x+=.8*pulse;}
 if(hasBall){
- const forward=dir.clone().normalize(),sideVec=new THREE.Vector3(-forward.z,0,forward.x);
- const carryTarget=player.position.clone().addScaledVector(forward,.58).addScaledVector(sideVec,touchFoot==='l'?.17:-.17);carryTarget.y=.13;
- const delta=carryTarget.sub(ball.position),spring=moving?24:15;
- velocity.x+=delta.x*spring*dt;velocity.z+=delta.z*spring*dt;velocity.x*=Math.exp(-7*dt);velocity.z*=Math.exp(-7*dt);
- ball.position.x+=velocity.x*dt;ball.position.z+=velocity.z*dt;ball.position.y=.13;
- if(moving){touchClock-=dt;if(touchClock<=0){touchFoot=touchSide>0?'l':'r';touchSide*=-1;touchAge=0;touchClock=fast?.34:(walk?.48:.38);}}else touchClock=.12;
- if(Math.hypot(velocity.x,velocity.z)>.12){ball.rotation.x+=velocity.z*dt/.13;ball.rotation.z-=velocity.x*dt/.13;}
+ const forward=dir.clone().normalize(),foot=bones['foot_'+touchFoot],footWorld=new THREE.Vector3();
+ let carryTarget;
+ if(moving&&foot){foot.getWorldPosition(footWorld);carryTarget=footWorld.addScaledVector(forward,.24);}
+ else carryTarget=player.position.clone().addScaledVector(forward,.42);
+ carryTarget.y=.11;
+ const delta=carryTarget.sub(ball.position),spring=moving?38:22;
+ velocity.x+=delta.x*spring*dt;velocity.z+=delta.z*spring*dt;velocity.x*=Math.exp(-9*dt);velocity.z*=Math.exp(-9*dt);
+ ball.position.x+=velocity.x*dt;ball.position.z+=velocity.z*dt;ball.position.y=.11;
+ if(moving){touchClock-=dt;if(touchClock<=0){touchFoot=touchSide>0?'l':'r';touchSide*=-1;touchAge=0;touchClock=fast?.30:(walk?.42:.34);}}else touchClock=.12;
+ if(Math.hypot(velocity.x,velocity.z)>.08){ball.rotation.x+=velocity.z*dt/.11;ball.rotation.z-=velocity.x*dt/.11;}
 }else{
- velocity.y-=9.8*dt;ball.position.addScaledVector(velocity,dt);if(ball.position.y<.13){ball.position.y=.13;if(velocity.y<0)velocity.y*=-.28}
+ velocity.y-=9.8*dt;ball.position.addScaledVector(velocity,dt);if(ball.position.y<.11){ball.position.y=.11;if(velocity.y<0)velocity.y*=-.28}
  velocity.x*=Math.pow(.982,dt*60);velocity.z*=Math.pow(.982,dt*60);if(Math.abs(velocity.x)<.05)velocity.x=0;if(Math.abs(velocity.z)<.05)velocity.z=0;
- if(velocity.length()<1.15&&Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z)<1.35){hasBall=true;velocity.multiplyScalar(.18);status.textContent='BOLA DOMINADA!'}
+ if(velocity.length()<1.15&&Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z)<1.55){hasBall=true;velocity.multiplyScalar(.18);status.textContent='BOLA DOMINADA!'}
  if(Math.abs(ball.position.x)>25)velocity.x*=-.65;if(Math.abs(ball.position.z)>42)velocity.z*=-.65;ball.rotation.x+=velocity.z*dt/.13;ball.rotation.z-=velocity.x*dt/.13
 }
-ballShadow.position.set(ball.position.x,.028,ball.position.z);
-const ballDx=ball.position.x-player.position.x,ballDz=ball.position.z-player.position.z;
-const lateral=THREE.MathUtils.clamp(ballDx*.32+player.position.x*.12,-6,6);
-const cameraDistance=20+THREE.MathUtils.clamp(Math.abs(ballDz)*.10,0,5),cameraHeight=11.5+THREE.MathUtils.clamp(Math.abs(ballDx)*.10,0,2.5);
-const camPos=new THREE.Vector3(player.position.x+lateral,cameraHeight,player.position.z+cameraDistance);
-const look=new THREE.Vector3(player.position.x*.28+ball.position.x*.52,1.25,player.position.z*.24+ball.position.z*.48-8.5);
-camera.position.lerp(camPos,1-Math.exp(-dt*4.5));camera.lookAt(look);camera.fov=THREE.MathUtils.lerp(camera.fov,68,1-Math.exp(-dt*2.5));camera.updateProjectionMatrix();
+ballShadow.position.set(ball.position.x,.022,ball.position.z);
+const ballDx=ball.position.x-player.position.x;
+const lateral=THREE.MathUtils.clamp(ballDx*.18+player.position.x*.06,-2.5,2.5);
+const camPos=new THREE.Vector3(player.position.x+lateral,6.8,player.position.z+12.5);
+const look=new THREE.Vector3(player.position.x*.35+ball.position.x*.65,1.05,player.position.z-10.5);
+camera.position.lerp(camPos,1-Math.exp(-dt*5.5));camera.lookAt(look);camera.fov=THREE.MathUtils.lerp(camera.fov,58,1-Math.exp(-dt*3));camera.updateProjectionMatrix();
 const head=Object.values(bones).find(b=>/head|neck/i.test(b.name));if(head){const localBall=player.worldToLocal(ball.position.clone());const yaw=THREE.MathUtils.clamp(Math.atan2(localBall.x,-localBall.z),-.85,.85);head.rotation.y+=(yaw-head.rotation.y)*(1-Math.exp(-dt*5));}renderer.render(scene,camera)}
-camera.position.set(0,12.5,13.5);status.textContent='Carregando jogador 3D e animações...';animate();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+camera.position.set(0,6.8,12.5);status.textContent='Carregando jogador 3D e animações...';animate();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
 </script></body></html>
