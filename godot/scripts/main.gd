@@ -121,7 +121,7 @@ func _build_player() -> void:
 	collision.shape = capsule
 	collision.position.y = 0.9
 	player.add_child(collision)
-	var model := PLAYER_MODEL.instantiate()
+	var model := PLAYER_MODEL.instantiate() as Node3D
 	model.name = "Visual"
 	model.position.y = -0.9
 	player.add_child(model)
