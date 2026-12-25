@@ -237,7 +237,6 @@ func _apply_procedural_pose(delta: float, moving: bool, running: bool) -> void:
 		var running_knee_sign := 1.0
 		_rotate_bones(kick_bones, Vector3.RIGHT, -kick_strength * swing)
 		_rotate_bones(kick_knee_bones, Vector3.RIGHT, running_knee_sign * (1.0 if kick_is_power else 0.72) * extension)
-		_rotate_bones(left_arm_bones, Vector3.RIGHT, 0.35 * swing)
 		if phase >= 1.0:
 			kick_time = -1.0
 
