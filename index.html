@@ -120,11 +120,17 @@ async function loadMocapAction(file,key){
  try{return await pending}catch(error){mocapCache.delete(key);console.error('Falha ao integrar animação iClone:',error);throw error}
 }
 function playMocapAction(key,file){
- loadMocapAction(file,key).then(action=>{
-  if(!playerReady||action.isRunning())return;
+ return loadMocapAction(file,key).then(action=>{
+  if(!playerReady)throw new Error('Jogador ainda não está pronto.');
+  const clip=action.getClip();
+  if(!clip||!Number.isFinite(clip.duration)||clip.duration<=0||clip.tracks.length<8){
+   throw new Error('Animação FBX inválida ou sem movimento suficiente: '+file);
+  }
+  // Só interrompe a passada depois de carregar e validar uma animação utilizável.
   for(const name of Object.keys(gaitBlend)){const base=actions[name];if(base)base.fadeOut(.12);}
-  action.reset();action.setEffectiveTimeScale(1);action.setEffectiveWeight(1);action.fadeIn(.12);action.play();
- }).catch(error=>{console.warn('Ação de futebol não carregada:',error.message)});
+  action.stopFading();action.reset();action.setEffectiveTimeScale(1);action.setEffectiveWeight(1);action.fadeIn(.12);action.play();
+  return action;
+ });
 }
 mixer?.addEventListener?.('finished',()=>{});
 async function loadPlayer(){
@@ -169,7 +175,29 @@ const keys=new Set();addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','A
 let joyX=0,joyY=0,pointer=null,stick=document.querySelector('#stick'),knob=document.querySelector('#knob');function moveStick(e){let r=stick.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),max=r.width*.34,d=Math.hypot(dx,dy);if(d>max){dx*=max/d;dy*=max/d}joyX=dx/max;joyY=dy/max;knob.style.transform='translate('+dx+'px,'+dy+'px)'}stick.addEventListener('pointerdown',e=>{pointer=e.pointerId;stick.setPointerCapture(pointer);moveStick(e)});stick.addEventListener('pointermove',e=>{if(e.pointerId===pointer)moveStick(e)});function reset(){pointer=null;joyX=joyY=0;knob.style.transform='translate(0,0)'}stick.addEventListener('pointerup',reset);stick.addEventListener('pointercancel',reset);
 let velocity=new THREE.Vector3(),kickLock=0,dir=new THREE.Vector3(0,0,-1),moveAmount=0,previousMoving=false;
 const playerVelocity=new THREE.Vector3(),lastPlayerPosition=new THREE.Vector3(),locomotionVelocity=new THREE.Vector3();
-function kick(){if(kickLock>0)return;let d=Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z);if(d<1.35){const powerKick=sprint||keys.has('shift');playMocapAction(powerKick?'Chute_Potente':'Chute_Lateral',powerKick?'09_Power_Kick_iclone.fbx':'08_Side_Foot_Kick_iclone.fbx');kickLock=.35;kickAge=0;kickFoot=touchFoot;velocity.addScaledVector(dir.clone().normalize(),7.2);const speed=Math.hypot(velocity.x,velocity.z);if(speed>12)velocity.multiplyScalar(12/speed);status.textContent='CHUTE! Vá atrás da bola.'}else status.textContent='Aproxime-se da bola para dominar.'}
+async function kick(){
+ if(kickLock>0)return;
+ const distance=Math.hypot(ball.position.x-player.position.x,ball.position.z-player.position.z);
+ if(distance>=1.35){status.textContent='Aproxime-se da bola para dominar.';return;}
+ const powerKick=sprint||keys.has('shift');
+ const file=powerKick?'09_Power_Kick_iclone.fbx':'08_Side_Foot_Kick_iclone.fbx';
+ const key=powerKick?'Chute_Potente':'Chute_Lateral';
+ kickLock=1.8;kickAge=0;kickFoot=touchFoot;
+ try{
+  const action=await playMocapAction(key,file);
+  // A bola só recebe o impulso depois que o FBX foi carregado, validado e começou a tocar.
+  await new Promise(resolve=>setTimeout(resolve,Math.max(120,action.getClip().duration*380)));
+  const kickDirection=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y)).normalize();
+  velocity.addScaledVector(kickDirection,powerKick?12:7.2);
+  const speed=Math.hypot(velocity.x,velocity.z);
+  if(speed>(powerKick?16:10))velocity.multiplyScalar((powerKick?16:10)/speed);
+  status.textContent=powerKick?'CHUTE POTENTE! Vá atrás da bola.':'CHUTE! Vá atrás da bola.';
+ }catch(error){
+  kickLock=0;
+  status.textContent='Chute cancelado: animação incompatível. A bola não foi deslocada.';
+  console.error('Chute não executado:',error);
+ }
+}
 document.querySelector('#kick').addEventListener('pointerdown',e=>{e.preventDefault();kick()});let sprint=false,sprintBtn=document.querySelector('#sprint');sprintBtn.addEventListener('pointerdown',e=>{e.preventDefault();sprint=true});for(let ev of ['pointerup','pointercancel','pointerleave'])sprintBtn.addEventListener(ev,()=>sprint=false);
 const clock=new THREE.Clock(),move=new THREE.Vector3(),forward=new THREE.Vector3(),desiredVelocity=new THREE.Vector3(),toBallFlat=new THREE.Vector3(),lateralAxis=new THREE.Vector3();
 function animate(){
