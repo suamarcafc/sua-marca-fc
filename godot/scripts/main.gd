@@ -19,7 +19,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	if is_instance_valid(player) and is_instance_valid(camera):
-		var target := player.global_position + Vector3(0.0, 7.5, 10.5)
+		var target := player.global_position + Vector3(0.0, 4.5, 6.5)
 		camera.global_position = camera.global_position.lerp(target, 0.055)
 		camera.look_at(player.global_position + Vector3(0.0, 0.8, 0.0), Vector3.UP)
 
@@ -61,13 +61,13 @@ func _build_pitch() -> void:
 	_add_circle(Vector3(0, y, -9), 0.12, white)
 	_add_circle(Vector3(0, y, 9), 0.12, white)
 	for z in [-9.0, 9.0]:
-		var sign := 1.0 if z < 0.0 else -1.0
-		_box(self, Vector3(8.0, 0.018, 0.075), Vector3(0, y, z + sign * 2.2), white)
-		_box(self, Vector3(0.075, 0.018, 4.4), Vector3(-4, y, z + sign * 2.2), white)
-		_box(self, Vector3(0.075, 0.018, 4.4), Vector3(4, y, z + sign * 2.2), white)
-		_box(self, Vector3(14.0, 0.018, 0.075), Vector3(0, y, z + sign * 4.0), white)
-		_box(self, Vector3(0.075, 0.018, 8.0), Vector3(-7, y, z + sign * 4.0), white)
-		_box(self, Vector3(0.075, 0.018, 8.0), Vector3(7, y, z + sign * 4.0), white)
+		var lado := 1.0 if z < 0.0 else -1.0
+		_box(self, Vector3(8.0, 0.018, 0.075), Vector3(0, y, z + lado * 2.2), white)
+		_box(self, Vector3(0.075, 0.018, 4.4), Vector3(-4, y, z + lado * 2.2), white)
+		_box(self, Vector3(0.075, 0.018, 4.4), Vector3(4, y, z + lado * 2.2), white)
+		_box(self, Vector3(14.0, 0.018, 0.075), Vector3(0, y, z + lado * 4.0), white)
+		_box(self, Vector3(0.075, 0.018, 8.0), Vector3(-7, y, z + lado * 4.0), white)
+		_box(self, Vector3(0.075, 0.018, 8.0), Vector3(7, y, z + lado * 4.0), white)
 
 func _add_circle(pos: Vector3, radius: float, color: Color) -> void:
 	var ring := MeshInstance3D.new()
@@ -76,7 +76,6 @@ func _add_circle(pos: Vector3, radius: float, color: Color) -> void:
 	mesh.outer_radius = radius + 0.035
 	ring.mesh = mesh
 	ring.position = pos
-	ring.rotation_degrees.x = 90.0
 	ring.material_override = _material(color)
 	add_child(ring)
 
@@ -140,7 +139,7 @@ func _build_player() -> void:
 	player.add_child(collision)
 	var model := PLAYER_MODEL.instantiate() as Node3D
 	model.name = "Visual"
-	model.position.y = -0.9
+	model.position.y = 0.0
 	player.add_child(model)
 	player.set_script(PLAYER_SCRIPT)
 	player.set("ball_path", NodePath("../Ball"))
